@@ -14,3 +14,9 @@ All verified TestFlight purchasers should receive scan access, not only an appro
 **Why:** The user explicitly chose all verified TestFlight purchasers after Apple sandbox purchases were rejected by a production-only verification path.
 
 **How to apply:** Treat RevenueCat-verified Apple sandbox entitlements separately from real paid subscriptions and simulated Test Store purchases. Apple sandbox access uses the same customer scan limits. Simulated Test Store access remains restricted to approved development testers. Never trust a client claim that it is TestFlight; verify the store, environment, entitlement, access status, and expiry server-side.
+
+Keep retrying unavailable paywall pricing while the screen is open and the app is active; do not stop after a fixed number of failures.
+
+**Why:** The user explicitly requested automatic recovery when RevenueCat subscription information fails to load.
+
+**How to apply:** Back off between metadata requests, keep the real localized store price, and never apply automatic retries to purchase transactions.

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/lib/auth-context";
 import { loadProPaywallPlan, purchaseBillingTest, restoreBillingTest } from "@/lib/revenuecat";
 import type { ProPaywallPlan } from "@/shared/paywall-plan";
+import { paywallRetryDelay, loadPaywallWithTimeout } from "@/shared/paywall-retry";
 
 const C = Colors.light;
 const PRIVACY_URL = "https://sellerscanpro.com/privacy.html";
@@ -26,6 +27,13 @@ export default function PaywallScreen() {
   const [plan, setPlan] = useState<ProPaywallPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [pricingError, setPricingError] = useState<string | null>(null);
+  const [loadFailures, setLoadFailures] = useState(0);
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
   const [busy, setBusy] = useState<Action | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [verifiedSuccess, setVerifiedSuccess] = useState(false);
@@ -43,10 +51,16 @@ export default function PaywallScreen() {
     setPricingError(null);
     setPlan(null);
     try {
-      const nextPlan = await loadProPaywallPlan();
-      if (mounted.current) setPlan(nextPlan);
+      const nextPlan = await loadPaywallWithTimeout(loadProPaywallPlan);
+      if (mounted.current) {
+        setPlan(nextPlan);
+        setLoadFailures(0);
+      }
     } catch (error) {
-      if (mounted.current) setPricingError(error instanceof Error ? error.message : "Pricing could not load. Please try again.");
+      if (mounted.current) {
+        setLoadFailures(value => value + 1);
+        setPricingError(`${error instanceof Error ? error.message : "Pricing could not load."} We'll retry automatically while this screen is open.`);
+      }
     } finally {
       locked.current = false;
       if (mounted.current) setLoading(false);
@@ -58,6 +72,17 @@ export default function PaywallScreen() {
     void loadPlan();
     return () => { mounted.current = false; };
   }, [loadPlan]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", state => setAppActive(state === "active"));
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!focused || !appActive || plan || loading || busy) return;
+    const timer = setTimeout(() => { void loadPlan(); }, paywallRetryDelay(loadFailures));
+    return () => clearTimeout(timer);
+  }, [focused, appActive, plan, loading, busy, loadFailures, loadPlan]);
 
   function close() {
     if (router.canGoBack()) router.back();
