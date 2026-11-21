@@ -7,7 +7,7 @@
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_DOMAIN": "seller-scan-pro-final.replit.app"
+        "EXPO_PUBLIC_DOMAIN": "sellerscan.me"
       }
     }
   },
