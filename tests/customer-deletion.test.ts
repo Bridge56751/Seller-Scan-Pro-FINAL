@@ -33,6 +33,20 @@ test("deletion requires credentials, retries provider failure, cascades records,
     await db.query(`INSERT INTO customer_scan_limits(customer_id,month_start,free_successful_scans)
       VALUES($1,now(),5)`,[registered.customerId]);
     await db.query("INSERT INTO scan_search_permits(id,customer_id,expires_at) VALUES($1,$2,now()+interval '5 minutes')",[randomUUID(),registered.customerId]);
+    await db.query("INSERT INTO free_scan_reservations(id,customer_id,expires_at) VALUES($1,$2,now()+interval '5 minutes')",[randomUUID(),registered.customerId]);
+    await db.query("INSERT INTO legacy_device_allowances(device_hash,scan_count) VALUES($1,5)",[hash]);
+    const counts = async () => {
+      const result = await db.query(`SELECT
+        (SELECT count(*)::int FROM device_customers WHERE device_hash=$1) AS customers,
+        (SELECT count(*)::int FROM customer_scan_limits WHERE customer_id=$2) AS limits,
+        (SELECT count(*)::int FROM scan_search_permits WHERE customer_id=$2) AS permits,
+        (SELECT count(*)::int FROM free_scan_reservations WHERE customer_id=$2) AS reservations,
+        (SELECT count(*)::int FROM legacy_device_allowances WHERE device_hash=$1) AS legacy`,
+        [hash,registered.customerId]);
+      return result.rows[0];
+    };
+    assert.deepEqual(await counts(),{customers:1,limits:1,permits:1,reservations:1,legacy:1});
+    console.log("Disposable Supabase fixture before deletion:",await counts());
     assert.equal((await post("delete-information","0".repeat(64))).status,401);
     assert.equal((await db.query("SELECT 1 FROM customer_deletions WHERE device_hash=$1",[hash])).rowCount,0);
     assert.equal((await (await post("delete-information")).json()).status,"pending");
@@ -55,6 +69,10 @@ test("deletion requires credentials, retries provider failure, cascades records,
     assert.equal(retained.customer_id,null);
     assert.equal(retained.test_customer_id,null);
     assert.equal(retained.free_scans_used,5);
+    assert.deepEqual(await counts(),{customers:0,limits:0,permits:0,reservations:0,legacy:0});
+    assert.ok(retained.completed_at);
+    console.log("Disposable Supabase fixture after deletion:",await counts());
+    console.log("Anti-abuse record: retained; free scans used: 5; customer IDs cleared.");
     assert.equal((await post("resume-after-deletion","0".repeat(64))).status,401);
     assert.equal((await post("resume-after-deletion")).status,200);
     assert.equal((await post("resume-after-deletion")).status,200);
@@ -65,6 +83,7 @@ test("deletion requires credentials, retries provider failure, cascades records,
     await new Promise<void>(r=>server.close(()=>r()));
     await db.query("DELETE FROM device_customers WHERE device_hash=$1",[hash]);
     await db.query("DELETE FROM customer_deletions WHERE device_hash=$1",[hash]);
+    await db.query("DELETE FROM legacy_device_allowances WHERE device_hash=$1",[hash]);
     await db.end();
   }
 });
