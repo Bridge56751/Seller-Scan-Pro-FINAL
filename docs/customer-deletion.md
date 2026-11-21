@@ -40,6 +40,13 @@ infrastructure backups/logs or third-party processing logs.
   require operator intervention; the app offers the existing support contact.
 
 RevenueCat requires `customer_information:customers:read_write` for deletion.
-The connection tested here currently requests customer read scopes only.
-Reauthorizing that same scope set does not add deletion rights. Do not mark the
-live flow verified until a write-authorized credential is configured and tested.
+The managed connection requests customer read scopes only, so deletion uses
+the server-only `REVENUECAT_DELETION_API_KEY` instead. Ensure this secret is
+available to the published backend as well as the development server.
+RevenueCat DELETE is asynchronous: a successful DELETE response is followed by
+GET and only a 404 confirms erasure. Otherwise the worker keeps the request pending.
+
+`npx tsx scripts/test-live-customer-deletion.ts` explicitly creates disposable
+customers in both services and verifies actual provider absence and database
+cleanup. It never accepts an existing customer ID as input. The test advances only
+its own fixture's waiting period; it does not test the timer's real five-minute wait.

@@ -17,11 +17,11 @@ async function main() {
       console.log(JSON.stringify({method,errorType:error instanceof Error?error.name:"unknown"}));
     }
   }
-  if(process.env.REVENUECAT_API_KEY) {
+  if(process.env.REVENUECAT_DELETION_API_KEY) {
     try {
       const response=await fetch(`https://api.revenuecat.com${root}`,{
         method:"DELETE",
-        headers:{Authorization:`Bearer ${process.env.REVENUECAT_API_KEY}`},
+        headers:{Authorization:`Bearer ${process.env.REVENUECAT_DELETION_API_KEY}`},
         signal:AbortSignal.timeout(12000),
       });
       const body=await response.json().catch(()=>null);

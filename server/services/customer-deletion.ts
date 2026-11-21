@@ -1,17 +1,13 @@
 import { Pool } from "pg";
 import { createHash, timingSafeEqual, randomUUID } from "node:crypto";
-import { ReplitConnectors } from "@replit/connectors-sdk";
 import type { Request } from "express";
 import { DeviceError, readDeviceCredentials } from "./device-customers";
 import { forgetBillingCustomer } from "./verify-revenuecat";
+import { BillingDeletionError, removeBillingCustomer } from "./billing-deletion";
 
 const pool = new Pool({ connectionString: process.env.SUPABASE_DATABASE_URL, max: 2,
   connectionTimeoutMillis: 10000, statement_timeout: 10000 });
-const connectors = new ReplitConnectors();
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-class BillingDeletionError extends Error {
-  constructor(public status: number) { super("Billing deletion unavailable"); }
-}
 
 // The tombstone contains only credential proofs and trial usage once completed.
 // It is not a replacement customer account and cannot authorize scanning.
@@ -39,17 +35,8 @@ export async function requestCustomerDeletion(req: Request) {
   finally { db.release(); }
 }
 
-async function removeBillingCustomer(customerId: string) {
-  const project = process.env.REVENUECAT_PROJECT_ID;
-  if (!project) throw new Error("Billing deletion is not configured.");
-  const response = await connectors.proxy("revenuecat",
-    `/v2/projects/${encodeURIComponent(project)}/customers/${encodeURIComponent(customerId)}`,
-    { method: "DELETE", signal: AbortSignal.timeout(12000) });
-  if (!response.ok && response.status !== 404) throw new BillingDeletionError(response.status);
-}
-
 let running = false;
-export async function processCustomerDeletions(onlyDeviceHash?: string) {
+export async function processCustomerDeletions(onlyDeviceHash?: string, removeCustomer = removeBillingCustomer) {
   if (running) return;
   running = true;
   try {
@@ -64,8 +51,8 @@ export async function processCustomerDeletions(onlyDeviceHash?: string) {
         const locked = await db.query("SELECT * FROM customer_deletions WHERE device_hash=$1 AND completed_at IS NULL FOR UPDATE SKIP LOCKED", [job.device_hash]);
         const row = locked.rows[0];
         if (!row) { await db.query("ROLLBACK"); continue; }
-        await removeBillingCustomer(row.customer_id);
-        await removeBillingCustomer(row.test_customer_id);
+        await removeCustomer(row.customer_id);
+        await removeCustomer(row.test_customer_id);
         await db.query("SELECT customer_id FROM device_customers WHERE device_hash=$1 FOR UPDATE",[row.device_hash]);
         const usage = await db.query("SELECT free_successful_scans FROM customer_scan_limits WHERE customer_id=$1 FOR UPDATE", [row.customer_id]);
         await db.query("DELETE FROM device_customers WHERE device_hash=$1", [row.device_hash]);

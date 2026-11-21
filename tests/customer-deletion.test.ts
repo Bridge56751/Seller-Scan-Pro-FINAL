@@ -12,6 +12,10 @@ import { reserveScan } from "../server/services/scan-rate-limits";
 test("deletion requires credentials, retries provider failure, cascades records, and preserves trial on return",async t=>{
   let fail=true;
   const calls:string[]=[];
+  const removeCustomer=async(id:string)=>{
+    calls.push(id);
+    if (fail) throw new Error("Simulated provider outage");
+  };
   t.mock.method(ReplitConnectors.prototype,"proxy",async(_service:string,path:string,init:any)=>{
     if(init.method==="DELETE") {
       calls.push(path);
@@ -54,14 +58,14 @@ test("deletion requires credentials, retries provider failure, cascades records,
     await assert.rejects(reserveScan(registered.customerId,false,undefined,"barcode"),(e:any)=>e.code==="CUSTOMER_DELETED");
     assert.equal((await post("resume-after-deletion")).status,409);
     // Scoped processing can never touch another customer's deletion job.
-    await processCustomerDeletions(hash);
+    await processCustomerDeletions(hash,removeCustomer);
     assert.equal(calls.length,0);
     await db.query("UPDATE customer_deletions SET requested_at=now()-interval '6 minutes' WHERE device_hash=$1",[hash]);
-    await processCustomerDeletions(hash);
+    await processCustomerDeletions(hash,removeCustomer);
     assert.equal((await (await post("delete-information")).json()).status,"pending");
     assert.equal((await db.query("SELECT 1 FROM device_customers WHERE device_hash=$1",[hash])).rowCount,1);
     fail=false;
-    await processCustomerDeletions(hash);
+    await processCustomerDeletions(hash,removeCustomer);
     assert.equal((await (await post("delete-information")).json()).status,"complete");
     assert.equal((await db.query("SELECT 1 FROM device_customers WHERE device_hash=$1",[hash])).rowCount,0);
     assert.equal((await db.query("SELECT 1 FROM scan_search_permits WHERE customer_id=$1",[registered.customerId])).rowCount,0);
