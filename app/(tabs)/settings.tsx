@@ -6,11 +6,28 @@ import { useState } from "react";
 import { useCallback } from "react";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/lib/auth-context";
+import { useDeleteUserInformation } from "@/lib/customer-deletion";
 
 const PRIVACY_POLICY_URL = "https://sellerscanpro.com/privacy.html";
 const TERMS_OF_SERVICE_URL = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
 
 export default function SettingsScreen() {
+  const deleteInformation = useDeleteUserInformation();
+  const [deleting, setDeleting] = useState(false);
+  const confirmDeletion = () => {
+    const message = "Delete your customer information and local scan history? This cannot be undone. Your RevenueCat profile will also be deleted. A hashed device credential and free-trial usage count are retained only to prevent resetting the five free scans and authenticate deletion. This does NOT cancel your Apple subscription. Server deletion normally takes up to 10 minutes, or longer during provider outages.";
+    const perform = async () => {
+      setDeleting(true);
+      try { await deleteInformation(); }
+      catch { setDeleting(false); if (Platform.OS==="web") alert("Could not start deletion. Please retry."); else Alert.alert("Deletion unavailable","Could not start deletion. Please retry."); }
+    };
+    if (Platform.OS==="web") { if (confirm(message)) void perform(); }
+    else Alert.alert("Delete user information?", message, [
+      {text:"Cancel",style:"cancel"},
+      {text:"Manage subscription",onPress:()=>void Linking.openURL("https://apps.apple.com/account/subscriptions")},
+      {text:"Delete information",style:"destructive",onPress:()=>void perform()},
+    ]);
+  };
   const insets = useSafeAreaInsets();
   const { isPaid, hasTestScanAccess, isLoading, scanCount, freeScansLeft, restorePurchases, verificationError, refreshDevice } = useAuth();
   useFocusEffect(useCallback(() => { void refreshDevice(); },[refreshDevice]));
@@ -250,6 +267,17 @@ export default function SettingsScreen() {
           </View>
         )}
 
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Your data</Text>
+          <View style={styles.card}>
+            <Pressable accessibilityRole="button" disabled={deleting} onPress={confirmDeletion} style={styles.menuRow}>
+              <View style={styles.menuLeft}>
+                <Feather name="trash-2" size={18} color={Colors.light.danger} />
+                <Text style={[styles.menuText,{color:Colors.light.danger}]}>{deleting ? "Starting deletion…" : "Delete user information"}</Text>
+              </View>
+            </Pressable>
+          </View>
+        </View>
         <Text style={styles.versionText}>Seller Scan v1.0.0</Text>
       </ScrollView>
     </View>

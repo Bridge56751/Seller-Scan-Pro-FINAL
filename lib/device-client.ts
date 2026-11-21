@@ -6,6 +6,7 @@ export type CustomerIdentity = {customerId:string;testCustomerId:string};
 export type DeviceStatus = {customerId:string;isPaid:boolean;hasTestScanAccess:boolean;scanCount:number;freeScansLeft:number;
   freePhotoScansLeft:number;freeBarcodeScansLeft:number;billingVerified:boolean;expirationDate:string|null};
 let identity: Promise<CustomerIdentity> | undefined;
+export function clearRegisteredIdentity() { identity=undefined; }
 
 export async function deviceRequest<T>(path:string, scanPermit?:string):Promise<T> {
   const credentials = await getDeviceCredentials();

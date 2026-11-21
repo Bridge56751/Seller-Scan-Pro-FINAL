@@ -38,6 +38,11 @@ export async function reserveScan(customerId: string, issuePermit = false, permi
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
+    const owner = await db.query(`SELECT customer_id FROM device_customers
+      WHERE customer_id=$1 AND NOT EXISTS
+      (SELECT 1 FROM customer_deletions d WHERE d.device_hash=device_customers.device_hash)
+      FOR SHARE`, [customerId]);
+    if (!owner.rowCount) throw new ScanLimitError(403,"CUSTOMER_DELETED","This customer is not available for scanning.");
     await db.query(`INSERT INTO customer_scan_limits(customer_id,month_start)
       VALUES($1,date_trunc('month',CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
       ON CONFLICT DO NOTHING`, [customerId]);

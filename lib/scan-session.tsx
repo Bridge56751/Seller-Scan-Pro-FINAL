@@ -53,6 +53,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     return () => {
       operation.current?.abort();
       operation.current = null;
+      if (state.current.photoUri) discardTemporaryPhoto(state.current.photoUri);
       void recoverBarcodePermit().catch(()=>{});
     };
   }, []);

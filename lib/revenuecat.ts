@@ -11,6 +11,19 @@ let isConfigured = false;
 let isTestStore = false;
 let configuration: Promise<boolean> | null = null;
 let configurationError = "RevenueCat is not configured.";
+let deletionInProgress = false;
+
+export async function disconnectForDeletion() {
+  deletionInProgress = true;
+  if (configuration) await configuration;
+  const RC = await loadPurchasesModule();
+  // Detach the persisted native SDK identity, including after an app restart.
+  if (Platform.OS !== "web" && RC && await RC.isConfigured()) {
+    if (!await RC.isAnonymous()) await RC.logOut();
+  }
+  isConfigured=false;
+}
+export function allowBillingAfterDeletion() { deletionInProgress=false; isConfigured=false; }
 
 function wantsTestStore() {
   return __DEV__ && (Platform.OS === "web" || Constants.executionEnvironment === ExecutionEnvironment.StoreClient);
@@ -39,6 +52,7 @@ async function fetchApiKey(test: boolean): Promise<string> {
 }
 
 export async function configureRevenueCat(): Promise<boolean> {
+  if (deletionInProgress) return false;
   if (isConfigured) return true;
   if (configuration) return configuration;
   const test = wantsTestStore();

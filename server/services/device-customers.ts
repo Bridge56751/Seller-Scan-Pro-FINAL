@@ -24,9 +24,12 @@ export async function authenticateDevice(req: Request, register = false): Promis
   const input = readDeviceCredentials(req);
   const deviceHash = hash(input.deviceId);
   const keyHash = hash(input.key);
+  const deletion = await pool.query("SELECT 1 FROM customer_deletions WHERE device_hash=$1", [deviceHash]);
+  if (deletion.rowCount) throw new DeviceError(403, "Customer deletion has been requested. This identity can no longer scan or purchase.");
   if (register) {
     await pool.query(`INSERT INTO device_customers(device_hash,credential_hash,customer_id,test_customer_id,scan_count)
-      VALUES($1,$2,$3,$4,COALESCE((SELECT scan_count FROM legacy_device_allowances WHERE device_hash=$1),0))
+      SELECT $1,$2,$3,$4,COALESCE((SELECT scan_count FROM legacy_device_allowances WHERE device_hash=$1),0)
+      WHERE NOT EXISTS(SELECT 1 FROM customer_deletions WHERE device_hash=$1)
       ON CONFLICT(device_hash) DO NOTHING`,
     [deviceHash, keyHash, `ss_${randomUUID()}`, `ss_test_${randomUUID()}`]);
   }

@@ -232,7 +232,10 @@ function setupErrorHandler(app: express.Application) {
   });
 }
 
+import { startCustomerDeletionWorker } from "./services/customer-deletion";
+
 (async () => {
+  startCustomerDeletionWorker();
   setupCors(app);
   setupRequestLogging(app);
   app.use("/api/shopping", shoppingRouter);

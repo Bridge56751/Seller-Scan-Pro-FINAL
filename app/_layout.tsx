@@ -12,6 +12,7 @@ import { AuthProvider } from "@/lib/auth-context";
 import { ActivityIndicator, Text, View } from "react-native";
 import Colors from "@/constants/colors";
 import { ScanSessionProvider } from "@/lib/scan-session";
+import { CustomerDeletionProvider } from "@/lib/customer-deletion";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -64,10 +65,10 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <GestureHandlerRootView style={{ flex: 1 }}>
           <KeyboardProvider>
-            <AuthProvider>
+            <CustomerDeletionProvider><AuthProvider>
               <StatusBar style="light" />
               <ScanSessionProvider><RootLayoutNav /></ScanSessionProvider>
-            </AuthProvider>
+            </AuthProvider></CustomerDeletionProvider>
           </KeyboardProvider>
         </GestureHandlerRootView>
       </QueryClientProvider>

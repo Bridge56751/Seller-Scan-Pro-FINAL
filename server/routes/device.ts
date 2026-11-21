@@ -4,6 +4,7 @@ import { scanAllowances, abandonScan } from "../services/scan-rate-limits";
 import { verifyRevenueCat } from "../services/verify-revenuecat";
 import { verifyScanAccess } from "../services/scan-access";
 import { testScansApproved } from "../../shared/test-scan-policy";
+import { requestCustomerDeletion, resumeAfterDeletion } from "../services/customer-deletion";
 
 const router = Router();
 // Limit registration/verification load; counters still live in the database.
@@ -23,6 +24,14 @@ router.post("/api/device/register", async (req,res,next) => {
     const device = await authenticateDevice(req,true);
     res.json({customerId:device.customer_id,testCustomerId:device.test_customer_id});
   } catch(error){next(error);}
+});
+router.post("/api/device/delete-information", async (req,res,next) => {
+  try { res.json(await requestCustomerDeletion(req)); }
+  catch(error) { next(error); }
+});
+router.post("/api/device/resume-after-deletion", async (req,res,next) => {
+  try { res.json(await resumeAfterDeletion(req)); }
+  catch(error) { next(error); }
 });
 router.post("/api/device/abandon-scan", async (req,res,next) => {
   try {

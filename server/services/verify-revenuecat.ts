@@ -5,6 +5,11 @@ const connectors = new ReplitConnectors();
 // Bound successful verification to five minutes and subscription expiry.
 const cached = new Map<string, { until: number; value: VerifiedAccess }>();
 const pending = new Map<string, Promise<VerifiedAccess>>();
+export function forgetBillingCustomer(customerId: string) {
+  for (const key of cached.keys()) if (key.endsWith(`:${customerId}`)) cached.delete(key);
+  // Late requests can no longer repopulate cached customer data.
+  for (const key of pending.keys()) if (key.endsWith(`:${customerId}`)) pending.delete(key);
+}
 export async function verifyRevenueCat(customerId: string, test: boolean | "apple-sandbox" = false, refresh = false): Promise<VerifiedAccess> {
   if (test === true && process.env.NODE_ENV !== "development") throw new Error("Test verification unavailable");
   const project = process.env.REVENUECAT_PROJECT_ID;
