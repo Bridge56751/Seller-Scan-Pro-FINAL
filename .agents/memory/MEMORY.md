@@ -1,5 +1,6 @@
 - [Photo matching](searchapi-photo-matching.md) — photo scans show Lens visual matches directly, priced first; Shopping is optional and matches remain uncertain.
 - [Free scan policy](free-scan-policy.md) — five successful photo/barcode scans share one lifetime allowance; failures do not spend it.
+- [Credential recovery](credential-recovery-policy.md) — never replace a registered secret or reset allowances based only on a device ID.
 - [Dependency compatibility](dependency-compatibility.md) — fix blocked transitive packages without forcing a major mobile SDK migration.
 - [Expo Go preview access](expo-preview-access.md) — a plain development QR can fail iOS account checks even when bundles and manifests pass.
 - [Expo navigation](expo-navigation.md) — SDK 58 native action tabs and default-route configuration differ from classic navigator examples.

@@ -34,7 +34,7 @@ export default function PaywallScreen() {
   const mounted = useRef(true);
   const preview = __DEV__ && (Platform.OS === "web" || Constants.executionEnvironment === ExecutionEnvironment.StoreClient);
   const testMode = plan?.mode === "test" || preview;
-  const alreadyPro = !testMode && (isPaid || hasTestScanAccess || verifiedSuccess);
+  const alreadyPro = !testMode && (isPaid || hasTestScanAccess);
 
   const loadPlan = useCallback(async () => {
     if (locked.current) return;

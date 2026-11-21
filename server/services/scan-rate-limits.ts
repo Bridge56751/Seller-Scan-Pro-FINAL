@@ -142,3 +142,17 @@ export async function finishFreeScan(customerId: string, id: string | undefined,
     throw error;
   } finally { db.release(); }
 }
+
+// Release only unclaimed follow-ups. An active/completed search cannot be refunded
+// by sending a cancellation request, and settled success counts never change.
+export async function abandonScan(customerId: string, id: string) {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    await db.query("SELECT customer_id FROM customer_scan_limits WHERE customer_id=$1 FOR UPDATE",[customerId]);
+    const removed = await db.query("DELETE FROM scan_search_permits WHERE id=$1 AND customer_id=$2 AND NOT used RETURNING id",[id,customerId]);
+    if (removed.rowCount) await db.query("DELETE FROM free_scan_reservations WHERE id=$1 AND customer_id=$2",[id,customerId]);
+    await db.query("COMMIT");
+  } catch(error) { await db.query("ROLLBACK").catch(()=>{}); throw error; }
+  finally { db.release(); }
+}

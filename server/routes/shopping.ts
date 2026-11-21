@@ -11,6 +11,7 @@ import { findListings } from "../services/listing-search";
 import { throwIfCanceled } from "../../shared/cancellation";
 import { lookupBarcode } from "../services/barcode-lookup";
 import { normalizeBarcode } from "../../shared/barcode";
+import { isApprovedMarketplaceUrl } from "../../shared/marketplace-policy";
 
 const router = Router();
 startPhotoCleanup();
@@ -26,23 +27,43 @@ function requireCountry(code: string) {
   return country;
 }
 
-// Bounded anonymous access; photo searches allow at most one empty-result fallback.
-let active = 0;
-let windowStart = Date.now();
-let count = 0;
-function limit(_req: Request, res: Response, next: NextFunction) {
-  if (Date.now() - windowStart >= 60000) { windowStart = Date.now(); count = 0; }
-  if (active >= 3 || count >= 30) {
-    res.setHeader("Retry-After", "60");
-    return res.status(429).json({ error: "Too many searches. Please try again in a minute." });
+// Invalid traffic cannot consume another customer's authenticated request budget.
+const traffic = new Map<string, { start: number; count: number; active: number }>();
+function trafficBucket(key: string) {
+  const now = Date.now();
+  for (const [id, item] of traffic) if (!item.active && now-item.start >= 60000) traffic.delete(id);
+  let item = traffic.get(key);
+  if (!item) {
+    if (traffic.size >= 10000) return null;
+    item = { start: now, count: 0, active: 0 };
+    traffic.set(key,item);
   }
-  count++; active++;
-  let released = false;
-  const release = () => { if (!released) { active--; released = true; } };
-  res.locals.releaseSearch = release;
-  res.once("finish", release);
-  res.once("close", release);
-  next();
+  if (now-item.start >= 60000) { item.start=now; item.count=0; }
+  return item;
+}
+async function limit(req: Request, res: Response, next: NextFunction) {
+  try {
+    const device = await authenticateDevice(req);
+    const bucket = trafficBucket(`customer:${device.customer_id}`);
+    if (!bucket || bucket.active >= 3 || bucket.count >= 30) {
+      res.setHeader("Retry-After","60");
+      return res.status(429).json({error:"Too many searches. Please try again in a minute."});
+    }
+    bucket.count++; bucket.active++;
+    let released = false;
+    const release = () => { if (!released) { bucket.active--; released=true; } };
+    res.locals.releaseSearch=release;
+    res.once("finish",release);
+    res.once("close",release);
+    next();
+  } catch (error) {
+    const bucket = trafficBucket(`invalid:${req.ip || "unknown"}`);
+    if (!bucket || ++bucket.count > 30) {
+      res.setHeader("Retry-After","60");
+      return res.status(429).json({error:"Too many authentication attempts. Please try again shortly."});
+    }
+    next(error);
+  }
 }
 
 router.use((req, res, next) => {
@@ -161,6 +182,9 @@ router.post("/search", limit, express.json({ limit: "8kb" }), async (req, res, n
         res.locals.timings[`attempt${attempt}Offers`] = offers;
       }, res.locals.scanSignal));
     throwIfCanceled(res.locals.scanSignal);
+    const visibleOffers = result.offers.filter(offer => isApprovedMarketplaceUrl(offer.url));
+    result.excluded += result.offers.length - visibleOffers.length;
+    result.offers = visibleOffers;
     res.locals.timings.offerCount = result.offers.length;
     res.locals.timings.excludedCount = result.excluded;
     res.locals.timings.fallbackUsed = result.fallbackUsed;

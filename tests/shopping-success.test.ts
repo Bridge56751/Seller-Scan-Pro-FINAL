@@ -47,7 +47,7 @@ test("authenticated photo identification uses private storage and cleans up succ
     searchedConditions.push(target.searchParams.get("condition"));
     return Response.json({ shopping_results: [{
       title: "Sony WH-1000XM5 Black", seller: "Fixture retailer", price: "$299",
-      extracted_price: 299, product_link: "https://example.com/item",
+      extracted_price: 299, product_link: "https://www.ebay.com/itm/item",
     }] });
   };
   try {

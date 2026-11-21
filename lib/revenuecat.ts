@@ -90,7 +90,7 @@ export async function loadProPaywallPlan(): Promise<ProPaywallPlan> {
 }
 
 let nativePurchaseInFlight = false;
-export async function purchaseSubscription(expectedProductId?: string): Promise<{ success: boolean; error?: string }> {
+export async function purchaseSubscription(expectedProductId?: string): Promise<{ success: boolean; error?: string; pending?: boolean }> {
   if (nativePurchaseInFlight) return { success: false, error: "A purchase is already in progress." };
   nativePurchaseInFlight = true;
   try {
@@ -114,6 +114,7 @@ export async function purchaseSubscription(expectedProductId?: string): Promise<
     if (isPurchaseCancelled(e)) {
       return { success: false, error: "cancelled" };
     }
+    if (String(e?.code) === "20") return {success:false,pending:true,error:"Apple is still processing this purchase. Check access or restore purchases; do not purchase again."};
     return { success: false, error: e.message || "Purchase failed" };
   } finally { nativePurchaseInFlight = false; }
 }

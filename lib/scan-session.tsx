@@ -10,6 +10,7 @@ import { photoScanHistory, type PhotoScanHistoryItem } from "./photo-scan-histor
 import { discardTemporaryPhoto } from "./temporary-photo";
 import { recordSuccessfulScan } from "./barcode-review";
 import { isReviewEligibleScan } from "@/shared/barcode-review";
+import { rememberBarcodePermit, clearBarcodePermit, recoverBarcodePermit } from "./scan-recovery";
 
 export type ScanSession = {
   source?: "photo" | "barcode";
@@ -47,7 +48,14 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   const previous = useRef<ScanSession>(empty);
   const previousCondition = useRef<"any" | "new" | "used">("any");
   const isCurrent = (op: AbortController) => operation.current === op && !op.signal.aborted;
-  useEffect(() => () => { operation.current?.abort(); operation.current = null; }, []);
+  useEffect(() => {
+    void recoverBarcodePermit().catch(()=>{});
+    return () => {
+      operation.current?.abort();
+      operation.current = null;
+      void recoverBarcodePermit().catch(()=>{});
+    };
+  }, []);
   function begin() {
     const op = new AbortController();
     operation.current = op;
@@ -58,6 +66,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   function cancel() {
     if (!["identifying", "searching"].includes(state.current.stage)) return;
     operation.current?.abort();
+    void recoverBarcodePermit().catch(()=>{});
     operation.current = null;
     lock.current = false;
     setSaving(false);
@@ -66,6 +75,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     patch({ ...previous.current, stage: "canceled", error: null });
   }
   const lastStage = useRef<"identify" | "barcode" | "search">("identify");
+  const photoPermit = useRef<string | undefined>(undefined);
   const conditionRef = useRef<"any" | "new" | "used">("any");
   const historyRef = useRef<{ id: string; timestamp: number; thumbnail: string | null; saved: boolean; restored?: boolean } | null>(null);
   const patch = (value: Partial<ScanSession>) => {
@@ -107,6 +117,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   }
   function restore(item: PhotoScanHistoryItem) {
     if (lock.current) return false;
+    photoPermit.current = undefined;
     historyRef.current = { id: item.id, timestamp: item.timestamp, thumbnail: item.photoUri, saved: true, restored: true };
     conditionRef.current = item.condition;
     lastStage.current = item.query ? "search" : item.barcode ? "barcode" : "identify";
@@ -129,8 +140,9 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     lastStage.current = "identify";
     patch({ stage: "identifying", photoUri: uri, matches: [], result: null, query: "", error: null, errorCode: null, needsSettings: false });
     try {
-      const { matches, result } = await identifyPhoto(uri, "US", op.signal);
+      const { matches, result, scanPermit } = await identifyPhoto(uri, "US", op.signal);
       if (!isCurrent(op)) return;
+      photoPermit.current = scanPermit;
       if (!result) throw new Error("Photo results could not be loaded. Please retry.");
       patch({ matches, result, query: result.query, stage: "ready" });
     } catch (e) {
@@ -154,11 +166,15 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     lastStage.current = "barcode";
     patch({ stage: "identifying", error: null, errorCode: null });
     try {
-      const product = await identifyBarcode(barcode, op.signal);
+      await recoverBarcodePermit();
       if (!isCurrent(op)) return;
+      const product = await identifyBarcode(barcode, op.signal);
+      await rememberBarcodePermit(product.scanPermit);
+      if (!isCurrent(op)) { await recoverBarcodePermit(); return; }
       patch({ query: product.query, productImageUrl: product.imageUrl });
       // Preserve the identified variant; don't silently broaden to a different product.
       await search(op, product.query, "any", false, product.scanPermit);
+      await clearBarcodePermit(product.scanPermit);
     } catch (error) {
       if (isCurrent(op)) patch({ stage: "error", errorCode: (error as {code?:string})?.code, error: error instanceof Error ? error.message : "Could not look up this barcode." });
     } finally { await finish(op); }
@@ -167,6 +183,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     const barcode = normalizeBarcode(raw);
     if (lock.current || !barcode) return false;
     lock.current = true;
+    photoPermit.current = undefined;
     historyRef.current = { id: randomUUID(), timestamp: Date.now(), thumbnail: null, saved: false };
     conditionRef.current = "any";
     patch({ ...empty, source: "barcode", barcode });
@@ -179,8 +196,10 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     const previousStage = state.current.stage;
     patch({ stage: "camera", error: null, needsSettings: false });
     try {
+      await recoverBarcodePermit();
       const result = await captureProductPhoto();
       if (result.status === "captured") {
+        photoPermit.current = undefined;
         historyRef.current = { id: randomUUID(), timestamp: Date.now(), thumbnail: null, saved: false };
         conditionRef.current = "any";
         patch({ historyWarning: null });
@@ -212,13 +231,23 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     }
     lock.current = true;
     const op = begin();
-    try { await search(op, clean, condition); }
+    const permit = photoPermit.current;
+    photoPermit.current = undefined;
+    try { await search(op, clean, condition, false, permit); }
     catch (e) { if (isCurrent(op)) patch({ stage: "error", errorCode: (e as {code?:string})?.code, error: e instanceof Error ? e.message : "Could not search listings." }); }
     finally { await finish(op); }
   }
   async function retry() {
     if (lock.current) return;
-    if (lastStage.current === "search" && state.current.query) {
+    if (state.current.barcode && state.current.stage === "error") {
+      lock.current = true;
+      await processBarcode(state.current.barcode, begin());
+    } else if (state.current.photoUri && state.current.stage === "error" && lastStage.current === "search") {
+      // The included lookup token is single-use. A failed lookup must restart a
+      // properly authorized photo scan, not send a permitless premium search.
+      lock.current = true;
+      await process(state.current.photoUri, begin());
+    } else if (lastStage.current === "search" && state.current.query) {
       await refine(state.current.query, conditionRef.current);
     } else if (state.current.barcode) {
       lock.current = true;

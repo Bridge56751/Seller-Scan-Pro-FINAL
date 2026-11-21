@@ -20,17 +20,21 @@ export async function verifyRevenueCat(customerId: string, test: boolean | "appl
     if (!refresh) return running;
     // A post-purchase refresh must not reuse an older pre-purchase lookup.
     await running.catch(() => {});
+    // Another forced refresh may already have started after the same wait.
+    // Share that newer request rather than racing it with a second response.
+    const newer = pending.get(cacheKey);
+    if (newer && newer !== running) return newer;
   }
   const request = loadAccess(customerId, project, entitlement, environment, store);
   pending.set(cacheKey, request);
   try {
     const value = await request;
     if (cached.size >= 1000) cached.delete(cached.keys().next().value!);
-    cached.set(cacheKey, { until: Math.min(Date.now() + 300000,
+    if (pending.get(cacheKey) === request) cached.set(cacheKey, { until: Math.min(Date.now() + 300000,
       value.expirationDate ? Date.parse(value.expirationDate) : Infinity), value });
     return value;
   } catch (error) {
-    cached.delete(cacheKey);
+    if (pending.get(cacheKey) === request) cached.delete(cacheKey);
     throw error;
   } finally {
     if (pending.get(cacheKey) === request) pending.delete(cacheKey);

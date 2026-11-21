@@ -7,10 +7,10 @@ export type DeviceStatus = {customerId:string;isPaid:boolean;hasTestScanAccess:b
   freePhotoScansLeft:number;freeBarcodeScansLeft:number;billingVerified:boolean;expirationDate:string|null};
 let identity: Promise<CustomerIdentity> | undefined;
 
-export async function deviceRequest<T>(path:string):Promise<T> {
+export async function deviceRequest<T>(path:string, scanPermit?:string):Promise<T> {
   const credentials = await getDeviceCredentials();
   const response = await fetch(new URL(`/api/device/${path}`,getApiUrl()).href,{
-    method:"POST", headers:{"X-Device-Id":credentials.deviceId,"X-Device-Key":credentials.key},
+    method:"POST", headers:{"X-Device-Id":credentials.deviceId,"X-Device-Key":credentials.key,...(scanPermit?{"X-Scan-Permit":scanPermit}:{})},
     signal:AbortSignal.timeout(20000),
   });
   const data = await response.json().catch(() => null);

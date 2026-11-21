@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import { ReplitConnectors } from "@replit/connectors-sdk";
-import { reserveScan, finishFreeScan, scanAllowances } from "../server/services/scan-rate-limits";
+import { reserveScan, finishFreeScan, scanAllowances, abandonScan } from "../server/services/scan-rate-limits";
 
 test("five shared successful scans: concurrent reservations, failure release, permits, expiry and lifetime enforcement", async t => {
   t.mock.method(ReplitConnectors.prototype, "proxy", async () => new Response(null, {status:404}));
@@ -16,13 +16,14 @@ test("five shared successful scans: concurrent reservations, failure release, pe
     assert.equal(accepted.length,5);
     for (const r of attempts) if (r.status==="rejected") assert.equal(r.reason.code,"SCAN_IN_PROGRESS");
     assert.equal((await scanAllowances(id)).freeScansLeft,5,"Pending scans are not successes");
-    await finishFreeScan(id,accepted[0].reservationId,false);
+    await abandonScan(id,accepted[0].scanPermit!);
     await assert.rejects(reserveScan(id,false,accepted[0].scanPermit),{code:"INVALID_SCAN_PERMIT"});
     const replacement = await reserveScan(id,true,undefined,"photo");
     await finishFreeScan(id,replacement.reservationId,true);
     await assert.rejects(finishFreeScan(id,replacement.reservationId,true),{code:"SCAN_EXPIRED"});
     for (const item of accepted.slice(1)) {
       const followup = await reserveScan(id,false,item.scanPermit);
+      await abandonScan(id,item.scanPermit!);
       await finishFreeScan(id,followup.reservationId,true);
       await assert.rejects(reserveScan(id,false,item.scanPermit),{code:"INVALID_SCAN_PERMIT"});
     }

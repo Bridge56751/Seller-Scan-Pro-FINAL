@@ -1,11 +1,13 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import { AppState } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getDeviceId } from "./device-id";
 import { registerDevice, getVerifiedStatus, type DeviceStatus } from "./device-client";
 import { configureRevenueCat, restorePurchases as rcRestorePurchases, purchaseSubscription as rcPurchaseSubscription } from "./revenuecat";
 import { confirmPurchaseAccess, hasVerifiedScanAccess } from "@/shared/billing-confirmation";
 
 type DeviceState = DeviceStatus & {deviceId:string};
+const PENDING_PURCHASE_KEY = "seller-scan:pending-purchase:v1";
 interface AuthContextValue {
   device: DeviceState|null;
   customerId: string|null;
@@ -34,14 +36,19 @@ export function AuthProvider({children}:{children:ReactNode}) {
     try {
       const identity=await registerDevice();
       setCustomerId(identity.customerId);
+      const pendingPurchase = await AsyncStorage.getItem(PENDING_PURCHASE_KEY);
+      if (pendingPurchase === identity.customerId) setPurchasePending(true);
       // SDK setup is independent of device status; don't hold the app's loading
       // screen open while the purchase SDK contacts its service.
       void configureRevenueCat().then(setRcReady).catch(() => setRcReady(false));
-      const data=await getVerifiedStatus();
+      const data=await getVerifiedStatus(pendingPurchase === identity.customerId);
       const deviceId=await getDeviceId();
       if (version!==statusVersion.current) return;
       setDevice({...data,deviceId});
-      if (hasVerifiedScanAccess(data)) setPurchasePending(false);
+      if (hasVerifiedScanAccess(data)) {
+        await AsyncStorage.removeItem(PENDING_PURCHASE_KEY);
+        setPurchasePending(false);
+      }
       setVerificationError(null);
     } catch(error) {
       if (version!==statusVersion.current) return;
@@ -68,7 +75,10 @@ export function AuthProvider({children}:{children:ReactNode}) {
           setVerificationError(null);
         }
         const success=hasVerifiedScanAccess(verified);
-        if(success)setPurchasePending(false);
+        if(success) {
+          await AsyncStorage.removeItem(PENDING_PURCHASE_KEY);
+          setPurchasePending(false);
+        }
         return success ? {success:true} : {success:false,error:"Your purchase is still being verified. Tap Check access to retry verification, or Restore purchases. You do not need to buy again."};
       } catch {
         const error="Could not verify purchase access right now. Tap Check access to retry. You do not need to buy again.";
@@ -86,9 +96,16 @@ export function AuthProvider({children}:{children:ReactNode}) {
     return task;
   },[]);
   const purchaseSubscription=useCallback(async(expectedProductId?:string)=>{
-    if(purchasePending)return verifyPurchase();
+    const identity=await registerDevice();
+    if(purchasePending || await AsyncStorage.getItem(PENDING_PURCHASE_KEY) === identity.customerId)return verifyPurchase();
+    // Persist before opening Apple's sheet so termination cannot lose the transaction.
+    await AsyncStorage.setItem(PENDING_PURCHASE_KEY,identity.customerId);
     const purchased=await rcPurchaseSubscription(expectedProductId);
-    if(!purchased.success)return purchased;
+    if(!purchased.success) {
+      if (!purchased.pending) await AsyncStorage.removeItem(PENDING_PURCHASE_KEY);
+      else setPurchasePending(true);
+      return purchased;
+    }
     setPurchasePending(true);
     return verifyPurchase();
   },[purchasePending,verifyPurchase]);

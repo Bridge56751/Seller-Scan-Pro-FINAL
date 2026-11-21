@@ -56,6 +56,11 @@ test("HTTP abuse audit: authenticated paid customers retain independent caps and
     assert.equal((await post("/api/shopping/search",0,query,{"X-Scan-Permit":randomBytes(16).toString("hex")})).status,409);
     assert.equal(providerCalls,0,"Rejected requests must not reach paid providers");
 
+    // Exhaust anonymous traffic on this same server/IP without blocking a valid customer.
+    for (let n=0;n<31;n++) await originalFetch(`${origin}/api/shopping/search`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(query),
+    });
+
     // A separate identity has separate counters. This test mocks verified paid
     // access for both; free-user access is covered by free-scan-allowances.test.ts.
     const fresh = await post("/api/device/register",1);

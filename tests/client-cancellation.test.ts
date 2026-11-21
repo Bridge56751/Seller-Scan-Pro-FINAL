@@ -48,6 +48,9 @@ function sessionHarness() {
     "react/jsx-runtime": { jsx: (_type: unknown, props: unknown) => props },
     "react-native": { Platform: { OS: "ios" } },
     "./native-camera": { captureProductPhoto: async () => ({ status: "captured", uri: "file:///photo.jpg" }) },
+    "./barcode-review": { recordSuccessfulScan: async () => {} },
+    "./scan-recovery": { rememberBarcodePermit: async () => {}, clearBarcodePermit: async () => {}, recoverBarcodePermit: async () => {} },
+    "@/shared/barcode-review": { isReviewEligibleScan: () => false },
     "./shopping-client": {
       identifyBarcode: (_code: string, signal: AbortSignal) => {
         signals.push(signal); const d = deferred(); barcodes.push(d); return d.promise;
@@ -75,6 +78,7 @@ test("barcode scans start once, search identified product, and save to history",
   assert.equal(h.view().startBarcode("036000291452"), true);
   assert.equal(h.view().startBarcode("036000291452"), false);
   assert.equal(h.view().session.stage, "identifying");
+  await flush();
   h.barcodes[0].resolve({ query: "Test Paper", imageUrl: "https://example.com/p.jpg" });
   await flush();
   assert.equal(h.searched.length, 1);
@@ -88,6 +92,7 @@ test("barcode scans start once, search identified product, and save to history",
 test("canceling barcode identification ignores late success and starts no shopping request", async () => {
   const h = sessionHarness();
   h.view().startBarcode("036000291452");
+  await flush();
   h.view().cancel();
   h.barcodes[0].resolve({ query: "Test Paper", imageUrl: null });
   await flush();
@@ -99,10 +104,12 @@ test("canceling barcode identification ignores late success and starts no shoppi
 test("failed barcode lookup can retry and saved barcode scans restore without a lookup", async () => {
   const h = sessionHarness();
   h.view().startBarcode("036000291452");
+  await flush();
   h.barcodes[0].reject(new Error("Barcode not found"));
   await flush();
   assert.equal(h.view().session.stage, "error");
   const pending = h.view().retry();
+  await flush();
   assert.equal(h.barcodes.length, 2);
   h.barcodes[1].resolve({ query: "Test Paper", imageUrl: null });
   await flush();
@@ -179,6 +186,7 @@ test("cancel during native photo preparation does not upload afterward", async (
     "./device-id": { getDeviceCredentials: async () => ({ deviceId: "test", key: "test" }) },
     "./query-client": { getApiUrl: () => "https://example.com" },
     "./native-camera": { prepareProductPhoto: () => prepare.promise },
+    "./photo-consent": { ensurePhotoConsent: async () => true },
     "@/shared/cancellation": { throwIfCanceled },
   });
   const controller = new AbortController();
@@ -201,6 +209,7 @@ test("client abort reaches fetch and remains cancellation rather than timeout", 
       "./device-id": { getDeviceCredentials: async () => ({ deviceId: "test", key: "test" }) },
       "./query-client": { getApiUrl: () => "https://example.com" },
       "./native-camera": {},
+      "./photo-consent": { ensurePhotoConsent: async () => true },
       "@/shared/cancellation": { throwIfCanceled },
     });
     const controller = new AbortController();

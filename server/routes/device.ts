@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticateDevice, DeviceError } from "../services/device-customers";
-import { scanAllowances } from "../services/scan-rate-limits";
+import { scanAllowances, abandonScan } from "../services/scan-rate-limits";
 import { verifyRevenueCat } from "../services/verify-revenuecat";
 import { verifyScanAccess } from "../services/scan-access";
 import { testScansApproved } from "../../shared/test-scan-policy";
@@ -23,6 +23,16 @@ router.post("/api/device/register", async (req,res,next) => {
     const device = await authenticateDevice(req,true);
     res.json({customerId:device.customer_id,testCustomerId:device.test_customer_id});
   } catch(error){next(error);}
+});
+router.post("/api/device/abandon-scan", async (req,res,next) => {
+  try {
+    const device = await authenticateDevice(req);
+    const permit = req.get("x-scan-permit") || "";
+    if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(permit))
+      return res.status(400).json({error:"Invalid scan token."});
+    await abandonScan(device.customer_id,permit);
+    res.json({success:true});
+  } catch(error) { next(error); }
 });
 router.post("/api/device/status", async (req,res,next) => {
   try {
