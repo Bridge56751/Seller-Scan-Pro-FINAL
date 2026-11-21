@@ -38,3 +38,8 @@ infrastructure backups/logs or third-party processing logs.
   Automated tests mock provider deletion; they do not delete real purchasers.
 - Monitor pending deletions and provider DELETE permissions. Persistent failures
   require operator intervention; the app offers the existing support contact.
+
+RevenueCat requires `customer_information:customers:read_write` for deletion.
+The connection tested here currently requests customer read scopes only.
+Reauthorizing that same scope set does not add deletion rights. Do not mark the
+live flow verified until a write-authorized credential is configured and tested.

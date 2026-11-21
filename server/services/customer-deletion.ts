@@ -9,6 +9,9 @@ const pool = new Pool({ connectionString: process.env.SUPABASE_DATABASE_URL, max
   connectionTimeoutMillis: 10000, statement_timeout: 10000 });
 const connectors = new ReplitConnectors();
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+class BillingDeletionError extends Error {
+  constructor(public status: number) { super("Billing deletion unavailable"); }
+}
 
 // The tombstone contains only credential proofs and trial usage once completed.
 // It is not a replacement customer account and cannot authorize scanning.
@@ -42,7 +45,7 @@ async function removeBillingCustomer(customerId: string) {
   const response = await connectors.proxy("revenuecat",
     `/v2/projects/${encodeURIComponent(project)}/customers/${encodeURIComponent(customerId)}`,
     { method: "DELETE", signal: AbortSignal.timeout(12000) });
-  if (!response.ok && response.status !== 404) throw new Error("Billing deletion is temporarily unavailable.");
+  if (!response.ok && response.status !== 404) throw new BillingDeletionError(response.status);
 }
 
 let running = false;
@@ -73,7 +76,13 @@ export async function processCustomerDeletions(onlyDeviceHash?: string) {
         await db.query("COMMIT");
         forgetBillingCustomer(row.customer_id);
         forgetBillingCustomer(row.test_customer_id);
-      } catch { await db.query("ROLLBACK").catch(()=>{}); console.warn("Customer deletion pending; will retry."); }
+      } catch(error) {
+        await db.query("ROLLBACK").catch(()=>{});
+        // Never log customer identifiers, credentials, or raw provider responses.
+        console.warn("Customer deletion pending; will retry.", error instanceof BillingDeletionError
+          ? {provider:"RevenueCat",status:error.status}
+          : {reason:"storage_or_connection_failure"});
+      }
       finally { db.release(); }
     }
   } finally { running = false; }

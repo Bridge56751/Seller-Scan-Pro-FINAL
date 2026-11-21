@@ -9,3 +9,4 @@
 - [Replit environment markers](replit-environment-markers.md) — the platform production marker also appears in workspaces; use the deployment marker for published-app checks.
 - [Camera focus](camera-focus.md) — Expo iOS autofocus “off” means continuous; “on” focuses once and locks.
 - [Deletion and trials](deletion-and-trials.md) — deletion must not reset free scans; disclose minimal retained anti-abuse data and separate Apple cancellation.
+- [RevenueCat deletion permissions](revenuecat-deletion-permissions.md) — the managed connection may read customers without permission to delete them.
