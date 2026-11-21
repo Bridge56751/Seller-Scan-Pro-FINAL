@@ -10,11 +10,11 @@ export const ensurePhotoConsent = createPhotoConsent({
     if (Platform.OS === "web") return Promise.resolve(false);
     return new Promise<boolean>(resolve => {
       Alert.alert(
-        "Before your first photo scan",
-        "To identify products and find shopping matches, Seller Scan temporarily stores your scan photos in Supabase and sends them to SearchAPI and Google Lens for processing.\n\nOnly photograph the product—avoid faces, documents, and personal information. Choose Continue to allow this for your photo scans.",
+        "Allow photo processing?",
+        "To identify products and find shopping matches, Seller Scan temporarily stores your scan photos in Supabase and sends them to SearchAPI and Google Lens for processing.\n\nOnly share product photos—avoid faces, documents, and personal information. This choice applies to this and future photo scans. If you decline, this photo will not be uploaded.",
         [
-          { text: "Not now", style: "cancel", onPress: () => resolve(false) },
-          { text: "Continue", onPress: () => resolve(true) },
+          { text: "Don’t share", style: "cancel", onPress: () => resolve(false) },
+          { text: "Allow processing", onPress: () => resolve(true) },
         ],
         { cancelable: true, onDismiss: () => resolve(false) },
       );
