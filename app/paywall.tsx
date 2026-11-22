@@ -282,7 +282,7 @@ export default function PaywallScreen() {
             <Feather name="check-circle" size={17} color={C.accent} />
             <View style={styles.flex}>
               <Text style={styles.allowanceTitle}>Up to 1,000 scans per UTC month</Text>
-              <Text style={styles.allowanceText}>10 scans per minute. Monthly allowance resets on the first day of each month at 00:00 UTC.</Text>
+              <Text style={styles.allowanceText}>Monthly allowance resets on the first day of each month at 00:00 UTC.</Text>
             </View>
           </View>
         </View>
