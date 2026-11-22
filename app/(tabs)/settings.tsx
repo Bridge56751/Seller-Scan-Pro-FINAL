@@ -29,7 +29,7 @@ export default function SettingsScreen() {
     ]);
   };
   const insets = useSafeAreaInsets();
-  const { isPaid, hasTestScanAccess, isLoading, scanCount, freeScansLeft, restorePurchases, verificationError, refreshDevice } = useAuth();
+  const { isPaid, hasTestScanAccess, isLoading, purchasePending, scanCount, freeScansLeft, restorePurchases, verificationError, refreshDevice } = useAuth();
   useFocusEffect(useCallback(() => { void refreshDevice(); },[refreshDevice]));
   const [restoring, setRestoring] = useState(false);
   const webTopInset = Platform.OS === "web" ? 67 : 0;
@@ -40,6 +40,24 @@ export default function SettingsScreen() {
   };
 
   const accountType = isPaid ? "Pro" : hasTestScanAccess ? "Tester" : "Free";
+  const subscriptionUnconfirmed = isLoading || purchasePending || !!verificationError;
+  const subscriptionTitle = isPaid ? "Manage subscription"
+    : hasTestScanAccess ? "Test subscription active"
+    : subscriptionUnconfirmed ? "Check subscription status"
+    : "Upgrade to Seller Scan Pro";
+  const openSubscription = () => {
+    if (isPaid) {
+      void Linking.openURL("https://apps.apple.com/account/subscriptions").catch(() =>
+        Alert.alert("Could not open subscriptions", "Please open Settings on your iPhone, tap your Apple Account, then Subscriptions."),
+      );
+    } else if (hasTestScanAccess) {
+      router.push("/billing-test");
+    } else if (subscriptionUnconfirmed) {
+      void refreshDevice();
+    } else {
+      router.push("/paywall");
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -89,23 +107,24 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {!isPaid && (
           <View style={styles.section}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={subscriptionTitle}
+              disabled={isLoading}
               style={({ pressed }) => [styles.upgradeCard, pressed && { opacity: 0.9 }]}
-              onPress={() => router.push("/paywall")}
+              onPress={openSubscription}
             >
               <View style={styles.upgradeLeft}>
-                <Feather name="zap" size={20} color="#FFFFFF" />
+                <Feather name={isPaid || hasTestScanAccess ? "settings" : "zap"} size={20} color="#FFFFFF" />
                 <View style={styles.upgradeTextContainer}>
-                  <Text style={styles.upgradeTitle}>Upgrade to Seller Scan Pro</Text>
-                  <Text style={styles.upgradeSubtitle}>Get more photo and barcode scans</Text>
+                  <Text style={styles.upgradeTitle}>{subscriptionTitle}</Text>
+                  <Text style={styles.upgradeSubtitle}>{isPaid ? "View or cancel your plan in the App Store" : hasTestScanAccess ? "Manage your test purchase" : subscriptionUnconfirmed ? "Confirming your purchase status" : "Get more photo and barcode scans"}</Text>
                 </View>
               </View>
               <Feather name="chevron-right" size={20} color="rgba(255,255,255,0.7)" />
             </Pressable>
           </View>
-        )}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Support</Text>
