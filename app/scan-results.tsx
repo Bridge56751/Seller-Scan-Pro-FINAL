@@ -10,7 +10,7 @@ import type { ShoppingOffer } from "@/shared/shopping";
 import PriceSortControl from "@/components/shopping/PriceSortControl";
 import ScanLoading from "@/components/shopping/ScanLoading";
 import ScanBrandHeader from "@/components/ScanBrandHeader";
-import { isApprovedMarketplaceUrl } from "@/shared/marketplace-policy";
+import { isAllowedScanListing } from "@/shared/marketplace-policy";
 import { isComparablePrice, sortOffersByPrice, type PriceSort } from "@/shared/offer-sorting";
 
 type Condition = "any" | "new" | "used";
@@ -32,7 +32,7 @@ export default function ScanResultsScreen() {
   const processing = session.stage === "identifying" || session.stage === "searching";
   const hasSearch = !!session.result;
   // Also apply the policy to old History entries and optional Shopping searches.
-  const offers = (session.result?.offers || []).filter(offer => isApprovedMarketplaceUrl(offer.url));
+  const offers = (session.result?.offers || []).filter(offer => isAllowedScanListing(offer.url, isBarcode ? "barcode" : "photo"));
   const rankable = (offer: ShoppingOffer) => isComparablePrice(offer, session.result?.currency);
   const sortedOffers = sortOffersByPrice(offers, session.result?.currency, priceSort, session.query);
   const comparable = offers.filter(rankable);

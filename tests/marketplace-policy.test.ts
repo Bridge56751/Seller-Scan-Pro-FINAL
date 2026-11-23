@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isApprovedMarketplaceUrl } from "../shared/marketplace-policy";
+import { isApprovedMarketplaceUrl, isAllowedScanListing } from "../shared/marketplace-policy";
 import { normalizeLensOffers } from "../server/services/searchapi";
 
 test("resale marketplaces, established retailers and selected brand stores are included",()=>{
@@ -8,6 +8,23 @@ test("resale marketplaces, established retailers and selected brand stores are i
     "https://www.ebay.co.uk/itm/1","https://poshmark.com/listing/1","https://www.nike.com/t/1",
     "https://www.bestbuy.com/site/1","https://www.amazon.com/dp/1"]) {
     assert.equal(isApprovedMarketplaceUrl(url),true,url);
+  }
+});
+test("additional established stores appear in photo results", () => {
+  for (const host of ["kohls.com", "cvs.com", "walgreens.com", "newegg.com"]) {
+    assert.equal(isAllowedScanListing(`https://www.${host}/product`, "photo"), true);
+    assert.equal(isAllowedScanListing(`https://${host}.evil.example/product`, "photo"), false);
+  }
+});
+test("barcode listings allow any store while photos retain the allowlist", () => {
+  for (const url of ["https://temu.com/item", "https://independent.example/item", "https://google.com/shopping/product/1"]) {
+    assert.equal(isAllowedScanListing(url, "barcode"), true);
+    assert.equal(isAllowedScanListing(url, "photo"), false);
+  }
+  for (const source of ["barcode", "photo"] as const) {
+    for (const url of ["javascript:alert(1)", "http://ebay.com/item", "https://user:pass@ebay.com/item", "https://ebay.com:8443/item", ""]) {
+      assert.equal(isAllowedScanListing(url, source), false);
+    }
   }
 });
 test("Temu, unknown stores, spoofed names and disguised URLs are excluded",()=>{

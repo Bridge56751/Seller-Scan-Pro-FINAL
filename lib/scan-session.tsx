@@ -133,7 +133,8 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     lastStage.current = "search";
     conditionRef.current = condition;
     patch({ query, stage: "searching", error: null, errorCode: null, result: null });
-    const result = await searchListings({ query, country: "US", condition, automatic }, op.signal, scanPermit);
+    const result = await searchListings({ query, country: "US", condition, automatic,
+      source: state.current.source === "barcode" || state.current.barcode ? "barcode" : "photo" }, op.signal, scanPermit);
     if (!isCurrent(op)) return;
     patch({ result, query: result.query, stage: "ready" });
   }

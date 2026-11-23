@@ -41,6 +41,7 @@ export const listingSearchSchema = z.object({
   query: z.string().trim().min(3).max(180),
   condition: z.enum(["any", "new", "used"]).default("any"),
   automatic: z.boolean().default(false),
+  source: z.enum(["photo", "barcode"]).default("photo"),
 }).strict();
 export type ListingSearchInput = z.input<typeof listingSearchSchema>;
 export type ListingSearch = Comparison & { query: string; matchStatus: "possible"; fallbackUsed?: boolean };

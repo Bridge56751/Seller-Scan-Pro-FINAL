@@ -53,12 +53,12 @@ test("HTTP barcode flow counts only visible results, recovers abandonment, then 
     assert.equal((await post("/api/device/abandon-scan",{},abandoned)).status,200);
     assert.equal((await status()).freeScansLeft,5);
     assert.equal((await post("/api/shopping/search",{query:"Water bottle",country:"US"},abandoned)).status,409);
-    approved=true;
+    // Unlisted stores now count as visible barcode results, but not photo results above.
     for(let n=1;n<=5;n++) {
       const identified=await barcode();
       assert.equal(identified.status,200);
       const permit=(await identified.json()).scanPermit;
-      const result=await post("/api/shopping/search",{query:"Water bottle",country:"US"},permit);
+      const result=await post("/api/shopping/search",{query:"Water bottle",country:"US",source:"barcode"},permit);
       assert.equal(result.status,200);
       assert.equal((await result.json()).offers.length,1);
       assert.equal((await status()).freeScansLeft,5-n);

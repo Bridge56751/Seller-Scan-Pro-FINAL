@@ -11,7 +11,7 @@ import { findListings } from "../services/listing-search";
 import { throwIfCanceled } from "../../shared/cancellation";
 import { lookupBarcode } from "../services/barcode-lookup";
 import { normalizeBarcode } from "../../shared/barcode";
-import { isApprovedMarketplaceUrl } from "../../shared/marketplace-policy";
+import { isAllowedScanListing } from "../../shared/marketplace-policy";
 
 const router = Router();
 startPhotoCleanup();
@@ -182,7 +182,7 @@ router.post("/search", limit, express.json({ limit: "8kb" }), async (req, res, n
         res.locals.timings[`attempt${attempt}Offers`] = offers;
       }, res.locals.scanSignal));
     throwIfCanceled(res.locals.scanSignal);
-    const visibleOffers = result.offers.filter(offer => isApprovedMarketplaceUrl(offer.url));
+    const visibleOffers = result.offers.filter(offer => isAllowedScanListing(offer.url, input.source));
     result.excluded += result.offers.length - visibleOffers.length;
     result.offers = visibleOffers;
     res.locals.timings.offerCount = result.offers.length;
