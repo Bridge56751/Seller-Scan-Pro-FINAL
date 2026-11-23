@@ -23,9 +23,9 @@ test("HTTP barcode flow counts only visible results, recovers abandonment, then 
   let providerCalls=0;
   global.fetch=async(url,init)=>{
     const host=new URL(String(url)).hostname;
-    if(host==="api.upcitemdb.com") {
+    if(host==="api.barcodelookup.com") {
       providerCalls++;
-      return Response.json({code:"OK",items:[{upc:"036000291452",title:"Water bottle"}]});
+      return Response.json({products:[{barcode_number:"036000291452",title:"Water bottle"}]});
     }
     if(host==="www.searchapi.io") {
       providerCalls++;

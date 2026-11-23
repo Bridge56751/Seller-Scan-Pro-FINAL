@@ -12,7 +12,7 @@
       "bundleIdentifier": "com.sellerscan.pro",
       "buildNumber": "14",
       "infoPlist": {
-        "NSCameraUsageDescription": "Scan product barcodes or take photos to find shopping matches. Photos use SearchApi and Google Lens; barcode numbers use UPCitemdb."
+        "NSCameraUsageDescription": "Scan product barcodes or take photos to find shopping matches. Photos use SearchApi and Google Lens; barcode numbers use Barcode Lookup."
       }
     },
     "android": {
@@ -39,7 +39,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Scan product barcodes or take photos to find shopping matches. Photos use SearchApi and Google Lens; barcode numbers use UPCitemdb.",
+          "cameraPermission": "Scan product barcodes or take photos to find shopping matches. Photos use SearchApi and Google Lens; barcode numbers use Barcode Lookup.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
@@ -48,7 +48,7 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Scan product barcodes or take photos to find shopping matches. Photos use SearchApi and Google Lens; barcode numbers use UPCitemdb.",
+          "cameraPermission": "Scan product barcodes or take photos to find shopping matches. Photos use SearchApi and Google Lens; barcode numbers use Barcode Lookup.",
           "photosPermission": false,
           "microphonePermission": false
         }

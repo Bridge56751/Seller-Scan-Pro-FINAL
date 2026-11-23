@@ -17,5 +17,5 @@ export type BarcodeProduct = {
   brand: string;
   imageUrl: string | null;
   query: string;
-  source: "UPCitemdb";
+  source: "Barcode Lookup";
 };

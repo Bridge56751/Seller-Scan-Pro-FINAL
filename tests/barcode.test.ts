@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeBarcode } from "../shared/barcode";
-import { createBarcodeLookup, normalizeBarcodeProduct } from "../server/services/barcode-lookup";
+import { createBarcodeLookup as createLookup, normalizeBarcodeProduct } from "../server/services/barcode-lookup";
+
+const createBarcodeLookup = (fetcher: typeof fetch) => createLookup(fetcher, () => "test-key");
 
 const code = "036000291452";
-const fixture = { code: "OK", items: [{
-  upc: code, ean: `0${code}`, title: "Test Paper", brand: "Test",
+const fixture = { products: [{
+  barcode_number: code, title: "Test Paper", brand: "Test",
   images: ["https://m.media-amazon.com/p.jpg", "https://example.com/p.jpg"],
 }] };
 
@@ -24,13 +26,17 @@ test("lookup only accepts the requested identity and keeps removed image hosts b
   assert.equal(product.query, "Test Paper");
   assert.equal(product.imageUrl, "https://example.com/p.jpg");
   assert.throws(() => normalizeBarcodeProduct(fixture, "4006381333931"), { code: "BARCODE_NOT_FOUND" });
-  assert.throws(() => normalizeBarcodeProduct({ items: [] }, code), { code: "BARCODE_NOT_FOUND" });
+  assert.equal(product.source, "Barcode Lookup");
+  assert.throws(() => normalizeBarcodeProduct({ products: [] }, code), { code: "BARCODE_NOT_FOUND" });
 });
-test("free lookup endpoint caches identity and normalizes equivalent barcodes", async () => {
+test("authenticated lookup caches identity and normalizes equivalent barcodes", async () => {
   let calls = 0;
   const lookup = createBarcodeLookup(async (url) => {
     calls++;
-    assert.equal(String(url), `https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`);
+    const endpoint = new URL(String(url));
+    assert.equal(endpoint.origin + endpoint.pathname, "https://api.barcodelookup.com/v3/products");
+    assert.equal(endpoint.searchParams.get("barcode"), code);
+    assert.equal(endpoint.searchParams.get("key"), "test-key");
     return Response.json(fixture);
   });
   await lookup(code);
@@ -38,11 +44,11 @@ test("free lookup endpoint caches identity and normalizes equivalent barcodes", 
   assert.equal(calls, 1);
 });
 test("rate limits, unavailable provider, and empty results fail explicitly", async () => {
-  for (const [status, expected] of [[429, "BARCODE_LIMIT"], [503, "BARCODE_UNAVAILABLE"]] as const) {
+  for (const [status, expected] of [[429, "BARCODE_LIMIT"], [503, "BARCODE_UNAVAILABLE"], [403, "BARCODE_UNAVAILABLE"], [404, "BARCODE_NOT_FOUND"]] as const) {
     const lookup = createBarcodeLookup(async () => new Response("private provider detail", { status }));
     await assert.rejects(lookup(code), (error: any) => error.code === expected && !error.message.includes("private"));
   }
-  await assert.rejects(createBarcodeLookup(async () => Response.json({ code: "OK", items: [] }))(code),
+  await assert.rejects(createBarcodeLookup(async () => Response.json({ products: [] }))(code),
     { code: "BARCODE_NOT_FOUND" });
 });
 test("invalid or canceled lookup makes no provider request", async () => {
@@ -53,6 +59,16 @@ test("invalid or canceled lookup makes no provider request", async () => {
   controller.abort();
   await assert.rejects(lookup(code, controller.signal), { name: "AbortError" });
   assert.equal(calls, 0);
+});
+test("missing configuration makes no request and fetch errors never leak the key", async () => {
+  let calls = 0;
+  await assert.rejects(createLookup(async () => { calls++; return Response.json(fixture); }, () => undefined)(code),
+    { code: "BARCODE_UNAVAILABLE" });
+  assert.equal(calls, 0);
+  await assert.rejects(createBarcodeLookup(async url => { throw new Error(String(url)); })(code),
+    (error: any) => error.code === "BARCODE_UNAVAILABLE" && !error.message.includes("test-key"));
+  await assert.rejects(createBarcodeLookup(async () => Response.json({ unexpected: true }))(code),
+    { code: "BARCODE_UNAVAILABLE" });
 });
 test("cancellation propagates to an in-flight barcode request", async () => {
   const controller = new AbortController();
