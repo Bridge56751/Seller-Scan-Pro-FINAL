@@ -7,7 +7,7 @@ import { router, useFocusEffect } from "expo-router";
 import Colors from "@/constants/colors";
 import { useScanSession } from "@/lib/scan-session";
 import { normalizeBarcode } from "@/shared/barcode";
-import { createCameraActivationGate } from "@/shared/camera-activation";
+import { createCameraActivationGate, createCameraStartupDeadline } from "@/shared/camera-activation";
 import ScanBrandHeader from "@/components/ScanBrandHeader";
 
 const supportedTypes = ["ean13", "ean8", "upc_a", "itf14"] as const;
@@ -22,6 +22,10 @@ export default function BarcodeScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [cameraKey, setCameraKey] = useState(0);
+  const cameraVersion = useRef(0);
+  const startupRetries = useRef(0);
+  const [resumeVersion, setResumeVersion] = useState(0);
+  const deadlineRef = useRef<ReturnType<typeof createCameraStartupDeadline> | null>(null);
   const [refocusing, setRefocusing] = useState(false);
   const [torch, setTorch] = useState(false);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -44,6 +48,9 @@ export default function BarcodeScreen() {
     focusRef.current = true;
     detectionLock.current = false;
     setFocused(true);
+    // Blur/focus can be batched back to the same boolean value. Always re-arm
+    // activation on a new focus event, even when that boolean did not change.
+    setResumeVersion(value => value + 1);
     setMessage(null);
     if (!isWeb) void permissionRefresh.current().catch(() => {
       if (focusRef.current) setMessage("Camera permission could not be checked. Please try again.");
@@ -55,6 +62,7 @@ export default function BarcodeScreen() {
       setRefocusing(false);
       setTorch(false);
       gate.stop();
+      deadlineRef.current?.stop();
       setFocused(false);
       detectionLock.current = true;
     };
@@ -63,7 +71,10 @@ export default function BarcodeScreen() {
   useEffect(() => {
     const subscription = AppState.addEventListener("change", state => {
       foregroundRef.current = state === "active";
-      if (state !== "active") gate.stop();
+      if (state !== "active") {
+        gate.stop();
+        deadlineRef.current?.stop();
+      } else setResumeVersion(value => value + 1);
       setActive(state === "active");
       if (state === "active" && !isWeb && focusRef.current) {
         void permissionRefresh.current().catch(() => {
@@ -71,7 +82,7 @@ export default function BarcodeScreen() {
         });
       }
     });
-    return () => { subscription.remove(); gate.stop(); };
+    return () => { subscription.remove(); gate.stop(); deadlineRef.current?.stop(); };
   }, [isWeb, gate]);
 
   const askPermission = useCallback(async () => {
@@ -94,7 +105,29 @@ export default function BarcodeScreen() {
     if (wantsCamera) gate.start();
     else gate.stop();
     return () => gate.stop();
-  }, [wantsCamera, cameraKey, gate]);
+  }, [wantsCamera, cameraKey, resumeVersion, gate]);
+  useEffect(() => {
+    if (!wantsCamera || ready) return;
+    const deadline = createCameraStartupDeadline(() => {
+      if (!focusRef.current || !foregroundRef.current || busyRef.current) return;
+      gate.stop();
+      if (startupRetries.current < 1) {
+        startupRetries.current++;
+        cameraVersion.current++;
+        setCameraKey(cameraVersion.current);
+        setReady(false);
+      } else {
+        setCameraError(true);
+        setReady(false);
+      }
+    });
+    deadlineRef.current = deadline;
+    deadline.start();
+    return () => {
+      deadline.stop();
+      if (deadlineRef.current === deadline) deadlineRef.current = null;
+    };
+  }, [wantsCamera, ready, cameraKey, resumeVersion, gate]);
   // iOS supports pausing the native session without repeatedly destroying its
   // capture graph on every tab change. Other platforms keep conditional mounting.
   const cameraMounted = !isWeb && !!permission?.granted && !cameraError &&
@@ -123,6 +156,7 @@ export default function BarcodeScreen() {
       return;
     }
     detectionLock.current = true;
+    deadlineRef.current?.stop();
     gate.stop();
     setMessage(null);
     if (startBarcode(code)) router.push("/scan-results");
@@ -140,11 +174,18 @@ export default function BarcodeScreen() {
 
   function retryCamera() {
     gate.stop();
+    deadlineRef.current?.stop();
+    startupRetries.current = 0;
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = null;
+    setRefocusing(false);
+    setTorch(false);
     setCameraError(false);
     setReady(false);
     setMessage(null);
     detectionLock.current = false;
-    setCameraKey(value => value + 1);
+    cameraVersion.current++;
+    setCameraKey(cameraVersion.current);
   }
 
   return (
@@ -195,9 +236,16 @@ export default function BarcodeScreen() {
             active={wantsCamera && cameraActive}
             barcodeScannerSettings={scannerSettings}
             onBarcodeScanned={detect}
-            onCameraReady={() => setReady(true)}
+            onCameraReady={() => {
+              if (cameraKey !== cameraVersion.current) return;
+              deadlineRef.current?.stop();
+              startupRetries.current = 0;
+              setReady(true);
+            }}
             onMountError={() => {
+              if (cameraKey !== cameraVersion.current) return;
               if (!focusRef.current || !foregroundRef.current || busyRef.current) return;
+              deadlineRef.current?.stop();
               gate.stop();
               setCameraError(true); setReady(false);
             }}

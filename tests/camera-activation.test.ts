@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCameraActivationGate } from "../shared/camera-activation";
+import { createCameraActivationGate, createCameraStartupDeadline } from "../shared/camera-activation";
 
 function setup() {
   const callbacks: (()=>void)[] = [];
@@ -42,4 +42,29 @@ test("leaving before camera initialization finishes invalidates queued work",()=
   callbacks[0]();
   assert.deepEqual(changes,[]);
   assert.equal(gate.isActive(),false);
+});
+
+test("startup deadline cannot recover after blur, background or readiness",()=>{
+  const callbacks: (()=>void)[] = [];
+  let recoveries=0;
+  const deadline=createCameraStartupDeadline(()=>recoveries++,8000,
+    callback=>{callbacks.push(callback);return callbacks.length as unknown as ReturnType<typeof setTimeout>;},()=>{});
+  for(let i=0;i<30;i++){deadline.start();deadline.stop();}
+  callbacks.forEach(callback=>callback());
+  assert.equal(recoveries,0);
+  deadline.start();
+  callbacks.at(-1)!();
+  assert.equal(recoveries,1);
+});
+
+test("a newer startup replaces its old timeout",()=>{
+  const callbacks: (()=>void)[] = [];
+  let recoveries=0;
+  const deadline=createCameraStartupDeadline(()=>recoveries++,8000,
+    callback=>{callbacks.push(callback);return callbacks.length as unknown as ReturnType<typeof setTimeout>;},()=>{});
+  deadline.start();deadline.start();
+  callbacks[0]();
+  assert.equal(recoveries,0);
+  callbacks[1]();
+  assert.equal(recoveries,1);
 });
