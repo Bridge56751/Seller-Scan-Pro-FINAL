@@ -1,5 +1,7 @@
 # Seller Scan - Replit Agent Guide
 
+Barcode listing searches use SearchAPI's regular Google engine, not Google Shopping or Lens. Keep only organic results with explicit, unambiguous currency prices; do not invent prices from model numbers or scrape arbitrary pages. No store allowlist applies to barcode results. Photo Lens results are unchanged. **Why:** The user chose regular Google search because Shopping was not finding useful barcode listings. Search-index prices are not verified live checkout prices.
+
 ## Current scope override
 
 Marketplace selection: favor resale marketplaces (including eBay and Mercari), established retailers, and selected known official brand domains. Exclude Temu and unfamiliar destinations using actual URL hosts, not provider seller labels. Being listed does not verify an individual seller's authorization or authenticity. **Why:** The user wants comparable sources “like what a reseller would want to see.”

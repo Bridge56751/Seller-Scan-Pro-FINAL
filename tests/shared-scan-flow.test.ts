@@ -29,6 +29,10 @@ test("HTTP barcode flow counts only visible results, recovers abandonment, then 
     }
     if(host==="www.searchapi.io") {
       providerCalls++;
+      if (new URL(String(url)).searchParams.get("engine") === "google") {
+        return Response.json({organic_results:[{title:"Water bottle",source:"Fixture",snippet:"Buy now for $10.00",
+          link:approved?"https://www.ebay.com/itm/test":"https://www.temu.com/test"}]});
+      }
       return Response.json({shopping_results:[{title:"Water bottle",seller:"Fixture",price:"$10",
         extracted_price:10,product_link:approved?"https://www.ebay.com/itm/test":"https://www.temu.com/test"}]});
     }
