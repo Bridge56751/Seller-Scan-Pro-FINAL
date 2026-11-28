@@ -1,6 +1,6 @@
 # Seller Scan - Replit Agent Guide
 
-Barcode listing searches use SearchAPI's regular Google engine, not Google Shopping or Lens. Keep only organic results with explicit, unambiguous currency prices; do not invent prices from model numbers or scrape arbitrary pages. No store allowlist applies to barcode results. Photo Lens results are unchanged. **Why:** The user chose regular Google search because Shopping was not finding useful barcode listings. Search-index prices are not verified live checkout prices.
+Barcode listing searches use SearchAPI's regular Google engine (one request), not the separate Google Shopping engine or Lens. Use priced organic results (direct store pages, explicit unambiguous currency prices only) plus the priced store listings Google returns on that same page (`inline_shopping`, opened via Google's offer page and labelled "View Offers on Google"). Do not invent prices from model numbers or scrape arbitrary pages. No store allowlist applies to barcode results. Photo Lens results are unchanged. **Why:** The user first chose regular Google because the separate Shopping engine returned poor barcode results (e.g. supplement and bicycle shops for an energy drink). Organic results alone then found 0–3 stores per scan, so the user approved adding the same page's shopping listings: "we just need realistic". Search-index prices are not verified live checkout prices.
 
 ## Current scope override
 

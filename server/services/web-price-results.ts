@@ -52,7 +52,14 @@ export function normalizeWebPrices(data: Record<string, unknown>, input: Listing
       price: price.price, extracted_price: price.amount,
       thumbnail: row.thumbnail || (Array.isArray(row.images) ? row.images[0] : undefined) }];
   });
-  const result = normalizeOffers({ shopping_results: candidates }, {
+  // The same Google page also carries priced store listings. These come with a store
+  // name and an explicit price, and open Google's offer page for that listing (labelled
+  // "View Offers on Google"). Direct organic store pages stay first in provider order.
+  const shopping = rows(data.inline_shopping).filter(row => {
+    if (text(row.title) && safeUrl(row.link) && text(row.price)) return true;
+    excluded++; return false;
+  });
+  const result = normalizeOffers({ shopping_results: [...candidates, ...shopping] }, {
     product: input.query, country: input.country, condition: input.condition ?? "any",
     size: "N/A", color: "N/A", quantity: 1,
   }, currency);

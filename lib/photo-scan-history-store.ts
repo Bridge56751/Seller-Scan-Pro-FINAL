@@ -28,6 +28,9 @@ export function createPhotoHistoryStore(storage: Storage) {
     save: (item: PhotoScanHistoryItem, updateOnly = false) => serialize(async () => {
       const items = await read();
       if (updateOnly && !items.some(row => row.id === item.id)) return;
+      // Embedded listing thumbnails are fine on screen but too large to keep for 50 scans.
+      if (item.result) item = { ...item, result: { ...item.result, offers: item.result.offers.map(offer =>
+        offer.imageUrl?.startsWith("data:") ? { ...offer, imageUrl: null } : offer) } };
       const next = [item, ...items.filter(row => row.id !== item.id)].sort((a, b) => b.timestamp - a.timestamp).slice(0, 50);
       await storage.setItem(PHOTO_HISTORY_KEY, JSON.stringify(next));
     }),

@@ -47,3 +47,16 @@ test("barcode searches use only Google web search, including empty results", asy
   assert.equal(calls,1);
   assert.deepEqual(result.offers,[]);
 });
+test("priced store listings on the same Google page are kept after direct store pages", () => {
+  const result = normalizeWebPrices({
+    organic_results: [{ title: input.query, link: "https://store.example/item", snippet: "Price $260.00", source: "Store" }],
+    inline_shopping: [
+      { title: input.query, link: "https://www.google.com/search?ibp=oshop&prds=1", seller: "Walmart", price: "$248.00", extracted_price: 248 },
+      { title: input.query, link: "https://www.google.com/search?ibp=oshop&prds=2", seller: "No price" },
+      { title: "", link: "https://www.google.com/search?ibp=oshop&prds=3", seller: "No title", price: "$1.00", extracted_price: 1 },
+    ],
+  }, input, "USD");
+  assert.deepEqual(result.offers.map(o => [o.seller, o.amount, o.linkKind]),
+    [["Walmart", 248, "comparison"], ["Store", 260, "store"]]);
+  assert.equal(result.excluded, 2);
+});

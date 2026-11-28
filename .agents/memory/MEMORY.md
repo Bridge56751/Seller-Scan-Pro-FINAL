@@ -1,3 +1,4 @@
+- [Barcode store results](barcode-store-results.md) — regular Google page's inline shopping gives realistic stores; the Shopping engine returned junk.
 - [Photo matching](searchapi-photo-matching.md) — photo scans show Lens visual matches directly, priced first; Shopping is optional and matches remain uncertain.
 - [Free scan policy](free-scan-policy.md) — five successful photo/barcode scans share one lifetime allowance; failures do not spend it.
 - [Credential recovery](credential-recovery-policy.md) — never replace a registered secret or reset allowances based only on a device ID.

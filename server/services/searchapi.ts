@@ -59,6 +59,9 @@ function rows(value: unknown): Row[] {
 
 /** Provider thumbnails only; do not reintroduce removed Amazon image hosting. */
 export function productImageUrl(value: unknown): string | null {
+  // Google's in-page store listings embed small thumbnails instead of linking them.
+  if (typeof value === "string" && value.length <= 25000 &&
+    /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
   const url = safeUrl(value);
   if (!url) return null;
   const host = new URL(url).hostname.toLowerCase();
