@@ -7,6 +7,10 @@ import { useCallback } from "react";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/lib/auth-context";
 import { useDeleteUserInformation } from "@/lib/customer-deletion";
+import Constants from "expo-constants";
+
+const appVersion = Constants.expoConfig?.version ?? "1.0.0";
+const buildNumber = Platform.OS === "ios" ? Constants.expoConfig?.ios?.buildNumber : undefined;
 
 const PRIVACY_POLICY_URL = "https://sellerscanpro.com/privacy.html";
 const TERMS_OF_SERVICE_URL = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
@@ -79,7 +83,7 @@ export default function SettingsScreen() {
               </View>
               <View style={styles.avatarInfo}>
                 <Text style={styles.userName}>Seller Scan {accountType}</Text>
-                <Text style={styles.userEmail}>Shopping comparisons available; legacy seller tools paused</Text>
+                <Text style={styles.userEmail}>Photo and barcode price comparisons</Text>
               </View>
               <View style={[styles.badge, isPaid && styles.badgePro]}>
                 <Text style={[styles.badgeText, isPaid && styles.badgeTextPro]}>{accountType}</Text>
@@ -101,7 +105,7 @@ export default function SettingsScreen() {
               <Text style={styles.statValue}>{isLoading ? "Checking…" : verificationError ? "Unavailable" : `${freeScansLeft} of 5 left`}</Text>
             </View>
             <View style={styles.statRow}>
-              <Text style={styles.statLabel}>Scans since allowance update</Text>
+              <Text style={styles.statLabel}>Total scans</Text>
               <Text style={styles.statValue}>{scanCount}</Text>
             </View>
           </View>
@@ -297,7 +301,7 @@ export default function SettingsScreen() {
             </Pressable>
           </View>
         </View>
-        <Text style={styles.versionText}>Seller Scan v1.0.0</Text>
+        <Text style={styles.versionText}>Seller Scan v{appVersion}{buildNumber ? ` (${buildNumber})` : ""}</Text>
       </ScrollView>
     </View>
   );

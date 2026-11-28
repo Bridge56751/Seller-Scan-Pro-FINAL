@@ -6,13 +6,14 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "scanprofit",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.sellerscan.pro",
       "buildNumber": "14",
       "infoPlist": {
-        "NSCameraUsageDescription": "Scan product barcodes or take photos to find shopping matches. Photos use SearchApi and Google Lens; barcode numbers use Barcode Lookup."
+        "NSCameraUsageDescription": "Scan product barcodes or take photos to find shopping matches. Photos use SearchApi and Google Lens; barcode numbers use Barcode Lookup.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -55,11 +56,14 @@
       ],
       "expo-image",
       "expo-secure-store",
-      ["expo-splash-screen", {
-        "image": "./assets/images/splash-icon.png",
-        "resizeMode": "contain",
-        "backgroundColor": "#2563EB"
-      }],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#2563EB"
+        }
+      ],
       "expo-status-bar"
     ],
     "experiments": {

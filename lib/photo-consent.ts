@@ -21,3 +21,11 @@ export const ensurePhotoConsent = createPhotoConsent({
     });
   },
 });
+
+export async function hasPhotoConsent() {
+  return await AsyncStorage.getItem(key) === "accepted";
+}
+// Withdrawing consent means the next photo scan asks again before anything is uploaded.
+export async function revokePhotoConsent() {
+  await AsyncStorage.removeItem(key);
+}

@@ -44,6 +44,12 @@ test("HTTP barcode flow counts only visible results, recovers abandonment, then 
   });
   const barcode=()=>post("/api/shopping/barcode",{barcode:"036000291452"});
   const status=async()=> (await post("/api/device/status")).json();
+  // Free scans settle right after the results reach the phone, so allow a moment.
+  const freeLeft=async(expected:number)=>{
+    let left;
+    for(let n=0;n<30;n++){ left=(await status()).freeScansLeft; if(left===expected) break; await new Promise(r=>setTimeout(r,50)); }
+    return left;
+  };
   try {
     assert.equal((await post("/api/device/register")).status,200);
     const first=await barcode();
@@ -65,9 +71,10 @@ test("HTTP barcode flow counts only visible results, recovers abandonment, then 
       const result=await post("/api/shopping/search",{query:"Water bottle",country:"US",source:"barcode"},permit);
       assert.equal(result.status,200);
       assert.equal((await result.json()).offers.length,1);
-      assert.equal((await status()).freeScansLeft,5-n);
+      assert.equal(await freeLeft(5-n),5-n);
     }
     const before=providerCalls;
+    await freeLeft(0);
     assert.equal((await barcode()).status,402);
     assert.equal(providerCalls,before);
   } finally {

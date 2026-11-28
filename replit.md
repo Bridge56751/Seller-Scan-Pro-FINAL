@@ -12,7 +12,7 @@ The RevenueCat project for this app is **Seller Scan**, not **Lens Lingo**. Do n
 
 RevenueCat testing uses a separate `REVENUECAT_TEST_STORE_API_KEY` in development Expo Go/web, with a separate persistent test-customer identity. Keep the existing Apple SDK key unchanged. The user approved development scanning for explicitly allowlisted test customers with server-verified active Test Store subscriptions. This is separate from paid status: it must never grant production access or bypass the 1,000/month and 10/minute limits. Keep tester identifiers in development-only configuration, not source code. Test-created search permits must also be unusable in production even if the database is shared. The test-key endpoint must reject production requests. The Seller Scan Pro paywall uses real monthly offering pricing and native purchase/restore on iOS; Expo Go/web previews use visibly labeled Test Store actions. Do not change external billing products or pricing without authorization. **Why:** The user requested a real paywall and then approved controlled Test Store scanning to test the app on their phone without a real purchase.
 
-The user wants automatic device-ID authentication backed by Supabase, without collecting personal information or requiring email/password sign-in. Do not add account registration or login screens. Preserve the existing app name and UI; do not rename it Odo. Device/customer registrations use Supabase; the original database and local History remain intact. The free offer is now one lifetime photo scan and one lifetime barcode scan per registered customer, enforced on the server, replacing the prior five-scan proposal. Existing customers receive these new type-specific allowances at rollout because historical counters did not distinguish scan types. Fresh device registration is still not physical-device attestation and can create fresh allowances. **Why:** The user explicitly corrected the sign-in approach and app name, then requested one free scan of each type and actual enforcement.
+The user wants automatic device-ID authentication backed by Supabase, without collecting personal information or requiring email/password sign-in. Do not add account registration or login screens. Preserve the existing app name and UI; do not rename it Odo. Device/customer registrations use Supabase; the original database and local History remain intact. The free offer is five lifetime SUCCESSFUL scans per registered customer, shared between photo and barcode scans and enforced on the server. Failed, empty, canceled or undelivered scans do not use the allowance. Fresh device registration is still not physical-device attestation and can create fresh allowances. **Why:** The user explicitly corrected the sign-in approach and app name, then requested five successful scans shared across both scan types, with actual enforcement.
 
 Billing identity must be assigned by the server and bound to the saved device credential, not accepted from request bodies. Native RevenueCat customers use the assigned live ID; Test Store uses a separate server-assigned test ID. Native anonymous customers are linked using the RevenueCat SDK so existing purchases can be associated without a user-facing sign-in. The server verifies the exact Seller Scan Pro entitlement and production Apple subscription through the RevenueCat connector. Never grant paid access from the client SDK response, a local flag, or Test Store purchases. An unavailable verification is an error, not proof of payment. **Why:** The user asked for customer IDs and authenticated RevenueCat purchases without account registration.
 
@@ -44,17 +44,17 @@ Geographic goal: support all countries, primarily the US. Build country-aware co
 
 Provider setup is now approved using a dedicated SearchApi key stored server-side as SEARCHAPI_API_KEY. Leave the user's other app, its existing key, and account-wide settings untouched. The user is not concerned about shared usage limits; their concern is breaking the other integration.
 
-**Why:** The user subsequently chose “Proceed with SearchApi” and supplied the key securely. The user explicitly removed the custom photo-sharing consent step. Keep only the OS camera permission before opening the camera; Scan-tab taps then open the native camera directly and accepted photos process automatically. Clearly disclose SearchApi/Google Lens processing without a blocking popup. Canceling the camera must never upload a photo. Preserve the existing visual style.
+**Why:** The user subsequently chose “Proceed with SearchApi” and supplied the key securely. Keep only the OS camera permission before opening the camera (Apple rejected a custom pre-permission message). After capture and before the first upload, ask a separate one-time photo-processing consent; declining uploads nothing. Shoppers can withdraw it in Photo & Shopping Privacy, after which the next photo scan asks again. Canceling the camera must never upload a photo. Preserve the existing visual style.
 
-Permission presentation: no custom Allow / Don’t Allow popup. Keep full processing/privacy details in Photo & Shopping Privacy and a brief provider disclosure on the scan screen. Do not claim this implementation establishes legal compliance or App Store approval.
+Permission presentation: no custom popup before the camera opens. Keep full processing/privacy details in Photo & Shopping Privacy and a brief provider disclosure on the scan screen. Do not claim this implementation establishes legal compliance or App Store approval.
 
-The user requested removal of Keepa, Amazon-hosted product images, and unpkg. Do not reconnect these providers or substitute mock data. Legacy product details/charts remain paused; saved legacy history and subscription management remain available. The newer shopper-focused Seller Scan Pro paywall supersedes the old pause on presenting new subscriptions. Legacy product endpoints still return HTTP 503 without external calls. Provider descriptions below are historical and do not describe currently enabled functionality.
+The user requested removal of Keepa, Amazon-hosted product images, and unpkg. Do not reconnect these providers or substitute mock data. The legacy Amazon-seller screens, charts and sample data were removed from the app (App Review flags disabled features). Subscription management remains available. The newer shopper-focused Seller Scan Pro paywall supersedes the old pause on presenting new subscriptions. Provider descriptions below are historical and do not describe currently enabled functionality.
 
 **Why:** The user explicitly chose to disable product-data features for now when removing these services. Removing code does not cancel provider billing or existing Apple subscriptions.
 
 ## Current shopping implementation
 
-- All provider-backed shopping routes require device credentials and enforce 1,000 started scans per customer per UTC calendar month and 10 per rolling minute using atomic Supabase reservations. Limits apply to free and paid customers. New attempts use cached server-verified RevenueCat production access; free customers receive exactly one photo attempt and one barcode attempt, enforced under the same database lock. Each identification includes one single-use price-search permit, so completion is not billed twice. Additional searches/refinements require paid access. Free usage never resets monthly or on subscription expiry. Started attempts are not refunded on failure/cancellation because upstream calls may be billable; denied requests and billing-verification failures consume nothing. Opening the camera without submitting or reopening History does not count. **Why:** The user requested scan caps plus enforced one-time free allowances, without a RevenueCat round trip for every scan.
+- All provider-backed shopping routes require device credentials and enforce 1,000 started scans per customer per UTC calendar month and 10 per rolling minute using atomic Supabase reservations. Limits apply to free and paid customers. New attempts use cached server-verified RevenueCat production access; free customers receive five shared successful scans, reserved under the same database lock. Each identification includes one single-use price-search permit, so completion is not billed twice. Additional searches/refinements require paid access. Free usage never resets monthly or on subscription expiry. A free scan is settled only after its results are delivered to the phone; failures, cancellations and timeouts release the reservation. Abuse caps still count started attempts; denied requests and billing-verification failures consume nothing. Opening the camera without submitting or reopening History does not count. **Why:** The user requested scan caps plus enforced one-time free allowances, without a RevenueCat round trip for every scan.
 
 The user clarified that scanning should not ask for country: scan a product, show comparable listings, and help find the cheapest place to buy the same item. Use US listings by default in the scan flow and label the market, without a country-selection step. Keep the product-match check lightweight; detailed corrections are optional.
 
@@ -69,9 +69,7 @@ The user clarified that scanning should not ask for country: scan a product, sho
 
 ## Overview
 
-Seller Scan is a mobile-first product scanning and profit analysis app for Amazon sellers. Users can scan product barcodes (or search by ASIN/UPC), view detailed product data (pricing, BSR rankings, competitor offers, alerts), and calculate profitability for reselling on Amazon FBA/FBM. The app uses Expo (React Native) for the frontend and Express.js for the backend API server.
-
-The app uses **Keepa API** as the sole data source for all Amazon product data (pricing, BSR, offers, alerts) and historical price/sales rank charts. The Rainforest API has been fully removed. `lib/mock-data.ts` provides TypeScript interfaces and helper functions (calculateProfit, formatCurrency, etc.) but no longer serves as a data fallback.
+Seller Scan is an iOS shopper app: scan a product by photo or barcode, see possible matches, and compare listed prices with links to buy. Expo (React Native) frontend, Express + TypeScript backend. Scans show a weak-connection notice at 10 seconds and fail with Retry at 20 seconds. The app is locked to light appearance because it has no dark color scheme.
 
 ## User Preferences
 
@@ -94,21 +92,13 @@ Preserve the user's existing Expo CLI login during startup, dependency installs,
 - **State Management**: `@tanstack/react-query` for server state (configured in `lib/query-client.ts`), React `useState` for local UI state, and `AsyncStorage` for persisting scan history locally on-device
 - **UI**: Custom components with no external UI library. Light theme with a clean, professional color system defined in `constants/colors.ts`. Uses `expo-camera` for barcode scanning, `expo-haptics` for tactile feedback, `expo-image` for optimized image rendering, and `react-native-reanimated` for animations
 - **Fonts**: Inter font family (400, 500, 600, 700 weights) loaded via `@expo-google-fonts/inter`
-- **Key Components**:
-  - `QuickInfoPanel` - Product overview with cost input
-  - `ProfitCalculatorPanel` - Detailed profit/ROI/margin breakdown
-  - `AlertsPanel` - Eligibility, hazmat, IP, oversize warnings
-  - `OffersPanel` - Competitor seller listings
-  - `ChartsPanel` - Price and rank history charts (SVG-based)
-  - `RanksPricesPanel` - BSR and pricing across time ranges
-  - `CollapsiblePanel` - Reusable accordion container
 
 ### Backend (Express.js)
 
 - **Framework**: Express 5 running on Node.js
 - **Entry Point**: `server/index.ts` - Sets up CORS (supports Replit domains and localhost), JSON parsing, and serves static web builds in production
-- **Routes**: `server/routes/device.ts` handles device status (`POST /api/device/status`) and scan recording (`POST /api/device/record-scan`). `server/routes/keepa.ts` handles product lookup by ASIN, UPC, search, chart data, and token status. All prefixed with `/api`
-- **Services**: `server/services/keepa.ts` (Keepa API integration - full product data, chart history, search, UPC/barcode lookup, transformation to ProductData format. Note: `fetchKeepaOffers` exists but current API plan doesn't support detailed seller listings)
+- **Routes**: `server/routes/device.ts` (device registration, status, billing, deletion) and `server/routes/shopping.ts` (photo identify, barcode, price search). All prefixed with `/api`
+- **Services**: `server/services/` — SearchApi, Barcode Lookup, scan limits, photo storage, RevenueCat verification, customer deletion
 - **Storage**: `server/storage.ts` - PostgreSQL-backed `DatabaseStorage` using Drizzle ORM. Handles device scan count tracking via `device_scans` table
 - **Build**: Server is bundled with esbuild for production (`server_dist/`)
 
@@ -116,8 +106,7 @@ Preserve the user's existing Expo CLI login during startup, dependency installs,
 
 - **Schema**: Defined in `shared/schema.ts` using Drizzle ORM with PostgreSQL dialect. `device_scans` table tracks scan counts per device ID. `users` table exists but is no longer used for authentication. Uses `drizzle-zod` for validation schemas
 - **Database**: PostgreSQL configured via `DATABASE_URL` environment variable. Drizzle Kit handles migrations (`drizzle.config.ts` outputs to `./migrations`)
-- **Mock Data**: `lib/mock-data.ts` exports TypeScript interfaces (ProductData, PricePoint, RankPoint, Competitor, Alert) and helper functions (`calculateProfit`, `formatCurrency`, `formatBSR`, `estimateSalesPerDay`). Product data now comes entirely from Keepa API
-- **Local Storage**: Photo scans are automatically saved locally in History, including failed/no-match scans, a small photo copy, and result snapshots. Latest 50 scans, newest first; refinements update the same entry. Reopening does not re-query providers; saved price timestamps remain visible. Legacy ASIN history storage is preserved separately.
+- **Local Storage**: Photo scans are automatically saved locally in History, including failed/no-match scans, a small photo copy, and result snapshots. Latest 50 scans, newest first; refinements update the same entry. Reopening does not re-query providers; saved price timestamps remain visible.
 
 ### API Communication
 
@@ -137,7 +126,4 @@ Preserve the user's existing Expo CLI login during startup, dependency installs,
 - **AsyncStorage**: `@react-native-async-storage/async-storage` for on-device persistence of scan history
 - **TanStack React Query**: Server state management and caching
 - **Replit Environment**: The app is designed to run on Replit, using `REPLIT_DEV_DOMAIN`, `REPLIT_DOMAINS`, and `REPLIT_INTERNAL_APP_DOMAIN` environment variables for URL configuration and CORS
-- **Keepa API**: Sole data source for all Amazon product data (pricing, BSR, alerts, images, UPC) and historical price/sales rank charts (180 days). Budget: ~20 tokens/min (€49/month plan), **1 token per product lookup** (optimized from 3). Detailed seller listings not available on current plan (`offersSuccessful: false`); seller counts come from stats data in base call. ~28,800 lookups/day capacity. Env var: `KEEPA_API_KEY`
 - **RevenueCat**: Subscription management via `react-native-purchases` SDK. Works in Expo Go (Preview API Mode). API key served from backend endpoint `GET /api/config/revenuecat` (reads `REVENUECAT_API_KEY` secret). SDK initialized in `lib/auth-context.tsx` on app startup. Purchase/restore flows in `lib/revenuecat.ts`. Entitlement name: "pro" or "Pro". Paywall at `app/paywall.tsx`, restore also in `app/(tabs)/settings.tsx`
-- **Caching Strategy**: Product+chart data cached 30min server-side (single unified cache), not-found cached 10min, search results cached 15min, plus client-side product cache (`lib/product-cache.ts`). Critical for supporting 1,000 users on limited API token budget
-- **Rate Limiting**: Global token bucket in `server/routes/keepa.ts` — rolling 60s window, max 18 API calls/min (2 token buffer below Keepa's 20/min limit). Requests that exceed the limit queue and wait (up to 15s) instead of being rejected. Cache hits bypass the limiter entirely. Rate limiter status exposed via `/api/keepa/tokens` endpoint

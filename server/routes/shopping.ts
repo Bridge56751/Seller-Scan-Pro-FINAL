@@ -88,6 +88,20 @@ router.use((req, res, next) => {
   }
   next();
 });
+// A free scan only counts once its results were actually handed to the phone. If the
+// phone gave up (weak signal) before delivery, the reservation is released instead.
+function settleAfterDelivery(res: Response, customerId: string, id: string | undefined, success: boolean) {
+  if (!id) return;
+  let settled = false;
+  const settle = (delivered: boolean) => {
+    if (settled) return;
+    settled = true;
+    void finishFreeScan(customerId, id, success && delivered)
+      .catch(() => console.warn("[Shopping] Free scan settlement delayed."));
+  };
+  res.once("finish", () => settle(true));
+  res.once("close", () => settle(res.writableFinished));
+}
 async function timed<T>(res: Response, stage: string, work: () => Promise<T>): Promise<T> {
   const start = Date.now();
   try { return await work(); }
@@ -129,8 +143,8 @@ router.post("/identify", limit, express.json({ limit: "5mb" }), async (req, res,
       title: offer.title, source: offer.seller, url: offer.url, imageUrl: offer.imageUrl,
     }));
     res.locals.timings.matchCount = matches.length;
-    await finishFreeScan(device.customer_id, allowance.reservationId, lensResults.offers.length > 0);
     pending = undefined;
+    settleAfterDelivery(res, device.customer_id, allowance.reservationId, lensResults.offers.length > 0);
     res.json({ matches, country: input.country, scanPermit: allowance.scanPermit,
       result: { ...lensResults, country: input.country,
         currency: countryInfo(input.country)![2], fetchedAt: new Date().toISOString(),
@@ -188,8 +202,8 @@ router.post("/search", limit, express.json({ limit: "8kb" }), async (req, res, n
     res.locals.timings.offerCount = result.offers.length;
     res.locals.timings.excludedCount = result.excluded;
     res.locals.timings.fallbackUsed = result.fallbackUsed;
-    await finishFreeScan(device.customer_id, allowance.reservationId, result.offers.length > 0);
     pending = undefined;
+    settleAfterDelivery(res, device.customer_id, allowance.reservationId, result.offers.length > 0);
     res.json(result);
   } catch (error) { next(error); }
   finally {
