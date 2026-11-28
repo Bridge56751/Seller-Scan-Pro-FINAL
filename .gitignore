@@ -41,3 +41,6 @@ yarn-error.*
 .env
 /generated-artifacts/
 /server_dist/
+
+# Tool caches (read-only files break the EAS upload)
+.cache/
