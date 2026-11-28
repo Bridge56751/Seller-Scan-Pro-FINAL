@@ -11,6 +11,8 @@ import { discardTemporaryPhoto } from "./temporary-photo";
 import { recordSuccessfulScan } from "./barcode-review";
 import { isReviewEligibleScan } from "@/shared/barcode-review";
 import { rememberBarcodePermit, clearBarcodePermit, recoverBarcodePermit } from "./scan-recovery";
+import { ensurePhotoConsent } from "./photo-consent";
+import { scheduleScanDeadline, SCAN_TIMEOUT_MESSAGE } from "@/shared/scan-deadline";
 
 export type ScanSession = {
   source?: "photo" | "barcode";
@@ -25,6 +27,7 @@ export type ScanSession = {
   errorCode?: string | null;
   needsSettings: boolean;
   historyWarning?: string | null;
+  slowConnection?: boolean;
 };
 const empty: ScanSession = { source: "photo", barcode: null, productImageUrl: null, photoUri: null, stage: "idle", matches: [], query: "", result: null, error: null, needsSettings: false };
 const Context = createContext<{
@@ -48,9 +51,33 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   const previous = useRef<ScanSession>(empty);
   const previousCondition = useRef<"any" | "new" | "used">("any");
   const isCurrent = (op: AbortController) => operation.current === op && !op.signal.aborted;
+  const stopDeadline = useRef<(() => void) | null>(null);
+  function clearDeadline() {
+    stopDeadline.current?.();
+    stopDeadline.current = null;
+  }
+  // Starts once the network work begins (after any consent prompt) and covers the whole scan.
+  function startDeadline(op: AbortController) {
+    clearDeadline();
+    stopDeadline.current = scheduleScanDeadline({
+      onSlow: () => { if (isCurrent(op)) patch({ slowConnection: true }); },
+      onFail: () => {
+        if (!isCurrent(op)) return;
+        clearDeadline();
+        // Aborting closes the request; the server does not spend an allowance on a closed scan.
+        op.abort();
+        operation.current = null;
+        lock.current = false;
+        setSaving(false);
+        void recoverBarcodePermit().catch(()=>{});
+        patch({ stage: "error", errorCode: "SCAN_TIMEOUT", error: SCAN_TIMEOUT_MESSAGE, needsSettings: false });
+      },
+    });
+  }
   useEffect(() => {
     void recoverBarcodePermit().catch(()=>{});
     return () => {
+      clearDeadline();
       operation.current?.abort();
       operation.current = null;
       if (state.current.photoUri) discardTemporaryPhoto(state.current.photoUri);
@@ -66,6 +93,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   }
   function cancel() {
     if (!["identifying", "searching"].includes(state.current.stage)) return;
+    clearDeadline();
     operation.current?.abort();
     void recoverBarcodePermit().catch(()=>{});
     operation.current = null;
@@ -81,6 +109,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   const historyRef = useRef<{ id: string; timestamp: number; thumbnail: string | null; saved: boolean; restored?: boolean } | null>(null);
   const patch = (value: Partial<ScanSession>) => {
     state.current = { ...state.current, ...value };
+    if (!["identifying", "searching"].includes(state.current.stage)) state.current.slowConnection = false;
     setSession(state.current);
   };
   async function saveHistory(op: AbortController) {
@@ -140,8 +169,11 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   }
   async function process(uri: string, op: AbortController) {
     lastStage.current = "identify";
-    patch({ stage: "identifying", photoUri: uri, matches: [], result: null, query: "", error: null, errorCode: null, needsSettings: false });
+    patch({ stage: "identifying", photoUri: uri, matches: [], result: null, query: "", error: null, errorCode: null, needsSettings: false, slowConnection: false });
     try {
+      if (!await ensurePhotoConsent()) throw new Error("Photo sharing was not allowed. No photo was uploaded.");
+      if (!isCurrent(op)) return;
+      startDeadline(op);
       const { matches, result, scanPermit } = await identifyPhoto(uri, "US", op.signal);
       if (!isCurrent(op)) return;
       photoPermit.current = scanPermit;
@@ -153,6 +185,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   }
   async function finish(op: AbortController) {
     if (!isCurrent(op)) return;
+    clearDeadline();
     await saveHistory(op);
     if (isCurrent(op)) {
       const info = historyRef.current;
@@ -166,7 +199,8 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   }
   async function processBarcode(barcode: string, op: AbortController) {
     lastStage.current = "barcode";
-    patch({ stage: "identifying", error: null, errorCode: null });
+    patch({ stage: "identifying", error: null, errorCode: null, slowConnection: false });
+    startDeadline(op);
     try {
       await recoverBarcodePermit();
       if (!isCurrent(op)) return;
@@ -235,6 +269,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     const op = begin();
     const permit = photoPermit.current;
     photoPermit.current = undefined;
+    startDeadline(op);
     try { await search(op, clean, condition, false, permit); }
     catch (e) { if (isCurrent(op)) patch({ stage: "error", errorCode: (e as {code?:string})?.code, error: e instanceof Error ? e.message : "Could not search listings." }); }
     finally { await finish(op); }

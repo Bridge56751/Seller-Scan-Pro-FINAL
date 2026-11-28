@@ -8,10 +8,11 @@ type ScanLoadingProps = {
   isBarcode: boolean;
   imageUri: string | null;
   query: string;
+  slowConnection?: boolean;
   onCancel: () => void;
 };
 
-export default function ScanLoading({ stage, isBarcode, imageUri, query, onCancel }: ScanLoadingProps) {
+export default function ScanLoading({ stage, isBarcode, imageUri, query, slowConnection, onCancel }: ScanLoadingProps) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const searching = stage === "searching";
   const title = searching ? "Finding store listings" : isBarcode ? "Looking up your barcode" : "Finding visual matches";
@@ -36,6 +37,12 @@ export default function ScanLoading({ stage, isBarcode, imageUri, query, onCance
         <Text style={styles.subtitle}>{searching ? "Checking places to buy a possible match." : isBarcode ? "Finding the product linked to this code." : "Looking for possible visual matches."}</Text>
         {searching && !!query && <Text style={styles.query} numberOfLines={2}>{query}</Text>}
       </View>
+      {slowConnection && (
+        <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.slow}>
+          <Feather name="wifi" size={16} color={Colors.light.accent} accessible={false} />
+          <Text style={styles.slowText}>Weak cell connection. Still trying…</Text>
+        </View>
+      )}
       <View style={styles.stages}>
         {(isBarcode || searching ? ["Identify item", "Find stores"] : ["Find visual matches"]).map((label, index) => {
           const current = searching ? index === 1 : index === 0;
@@ -79,4 +86,6 @@ const styles = StyleSheet.create({
   cancel: { minHeight: 48, width: "100%", alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: Colors.light.border },
   cancelText: { fontSize: 14, fontWeight: "600", color: Colors.light.accent },
   pressed: { opacity: 0.65 },
+  slow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: Colors.light.accentDim, width: "100%", justifyContent: "center" },
+  slowText: { fontSize: 14, fontWeight: "600", color: Colors.light.accent },
 });

@@ -123,6 +123,7 @@ export default function ScanResultsScreen() {
             isBarcode={isBarcode}
             imageUri={isBarcode ? productImage : session.photoUri}
             query={session.query}
+            slowConnection={!!session.slowConnection}
             onCancel={cancel}
           /> : <>
           {isBarcode ? <View style={styles.product}>

@@ -34,6 +34,7 @@ function sessionHarness() {
   const searched: ReturnType<typeof deferred>[] = [];
   const signals: AbortSignal[] = [];
   const saved: any[] = [];
+  const deadlines: { onSlow: () => void; onFail: () => void; stopped: boolean }[] = [];
   const module = load("lib/scan-session.tsx", {
     react: {
       createContext: () => ({ Provider: "provider" }),
@@ -68,9 +69,18 @@ function sessionHarness() {
     "@/shared/photo-search-query": { photoSearchQueries },
     "@/shared/barcode": { normalizeBarcode },
     "./temporary-photo": { discardTemporaryPhoto: () => {} },
+    "./photo-consent": { ensurePhotoConsent: async () => true },
+    "@/shared/scan-deadline": {
+      SCAN_TIMEOUT_MESSAGE: "Scan failed. Check your connection and try again.",
+      scheduleScanDeadline: (handlers: { onSlow: () => void; onFail: () => void }) => {
+        const entry = { ...handlers, stopped: false };
+        deadlines.push(entry);
+        return () => { entry.stopped = true; };
+      },
+    },
   });
   const view = () => { index = 0; return module.ScanSessionProvider({ children: null }).value; };
-  return { view, identified, barcodes, searched, saved, signals };
+  return { view, identified, barcodes, searched, saved, signals, deadlines };
 }
 
 test("barcode scans start once, search identified product, and save to history", async () => {
@@ -123,12 +133,12 @@ test("failed barcode lookup can retry and saved barcode scans restore without a 
 
 test("cancel identification, immediately recapture, and ignore old success/finally", async () => {
   const h = sessionHarness();
-  await h.view().capture();
+  await h.view().capture(); await flush();
   assert.equal(h.view().session.stage, "identifying");
   h.view().cancel();
   assert.equal(h.signals[0].aborted, true);
   assert.equal(h.view().busy, false);
-  await h.view().capture();
+  await h.view().capture(); await flush();
   h.identified[0].resolve({ matches: [{ title: "Old product" }] });
   await flush();
   assert.equal(h.searched.length, 0, "late identification must not start shopping");
@@ -145,7 +155,7 @@ test("cancel identification, immediately recapture, and ignore old success/final
 
 test("cancel listing search and ignore late rejection while new scan runs", async () => {
   const h = sessionHarness();
-  await h.view().capture();
+  await h.view().capture(); await flush();
   h.identified[0].resolve({ matches: [{ title: "First product" }], result: { query: "First product", offers: [] } });
   await flush();
   const initialHistory = h.saved.length;
@@ -153,7 +163,7 @@ test("cancel listing search and ignore late rejection while new scan runs", asyn
   assert.equal(h.view().session.stage, "searching");
   h.view().cancel();
   assert.equal(h.signals[1].aborted, true);
-  await h.view().capture();
+  await h.view().capture(); await flush();
   h.searched[0].reject(new Error("old timeout"));
   await flush();
   assert.equal(h.view().session.stage, "identifying");
@@ -237,4 +247,38 @@ test("temporary photo cleanup only deletes cache files", () => {
     module.discardTemporaryPhoto(uri);
   }
   assert.deepEqual(deleted, ["file:///app/cache/temporary.jpg"]);
+});
+
+test("slow scans show a weak-connection notice, then fail at the deadline and ignore late results", async () => {
+  const h = sessionHarness();
+  assert.equal(h.view().startBarcode("012345678905"), true);
+  await flush();
+  const deadline = h.deadlines.at(-1)!;
+  deadline.onSlow();
+  assert.equal(h.view().session.slowConnection, true);
+  assert.equal(h.view().session.stage, "identifying");
+  deadline.onFail();
+  const timedOut = h.view().session;
+  assert.equal(timedOut.stage, "error");
+  assert.equal(timedOut.errorCode, "SCAN_TIMEOUT");
+  assert.equal(timedOut.slowConnection, false);
+  assert.equal(h.signals.at(-1)!.aborted, true);
+  assert.equal(h.view().busy, false);
+  h.barcodes.at(-1)!.resolve({ query: "Late product", imageUrl: null, scanPermit: "p" });
+  await flush(); await flush();
+  assert.equal(h.view().session.stage, "error");
+  assert.equal(h.searched.length, 0);
+  assert.equal(h.saved.length, 0);
+});
+
+test("a completed scan stops its deadline", async () => {
+  const h = sessionHarness();
+  h.view().startBarcode("012345678905");
+  await flush();
+  h.barcodes.at(-1)!.resolve({ query: "Water bottle", imageUrl: null, scanPermit: "p" });
+  await flush(); await flush();
+  h.searched.at(-1)!.resolve({ query: "Water bottle", offers: [] });
+  for (let i = 0; i < 6; i++) await flush();
+  assert.equal(h.view().session.stage, "ready");
+  assert.equal(h.deadlines.at(-1)!.stopped, true);
 });
