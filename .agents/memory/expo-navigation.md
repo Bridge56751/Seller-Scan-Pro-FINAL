@@ -14,3 +14,9 @@ Use `unstable_settings.anchor` with `backBehavior="initialRoute"` for a tab defa
 **Why:** SDK 58 rejects the classic `initialRouteName` prop and warns on `unstable_settings.initialRouteName`; a default anchor with firstRoute back behavior also warns.
 
 **How to apply:** Check installed navigation types before copying older Expo examples.
+
+Scan results always sit on top of History, whichever tab started the scan.
+
+**Why:** The user said leaving a scan dropped people on the Barcode tab, which confused them about which scanner they'd used and how to get back.
+
+**How to apply:** Open results through the shared helper that switches to History before pushing results, so both the Back button and the iOS swipe-back land on History. "Scan Again" after a barcode scan still deliberately goes to the Barcode tab.

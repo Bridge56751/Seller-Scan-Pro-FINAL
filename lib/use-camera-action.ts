@@ -3,6 +3,15 @@ import { Alert, Linking, Platform } from "react-native";
 import { router } from "expo-router";
 import { useScanSession } from "./scan-session";
 
+/**
+ * Results always sit on top of History, so leaving a scan (Back button or swipe)
+ * lands on History instead of whichever tab started it.
+ */
+export function openScanResults() {
+  router.navigate("/history");
+  router.push("/scan-results");
+}
+
 /** A tab action, not a destination: cancellation leaves navigation untouched. */
 export function useCameraAction() {
   const { capture, busy } = useScanSession();
@@ -14,7 +23,7 @@ export function useCameraAction() {
       return;
     }
     if (busy) {
-      router.push("/scan-results");
+      openScanResults();
       return;
     }
     opening.current = true;
@@ -27,7 +36,7 @@ export function useCameraAction() {
           } },
         ] : [{ text: "OK" }]);
       });
-      if (accepted) router.push("/scan-results");
+      if (accepted) openScanResults();
     } finally { opening.current = false; }
   };
 }

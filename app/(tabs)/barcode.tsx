@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { Feather } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
+import { openScanResults } from "@/lib/use-camera-action";
 import Colors from "@/constants/colors";
 import { useScanSession } from "@/lib/scan-session";
 import { normalizeBarcode } from "@/shared/barcode";
@@ -159,7 +160,7 @@ export default function BarcodeScreen() {
     deadlineRef.current?.stop();
     gate.stop();
     setMessage(null);
-    if (startBarcode(code)) router.push("/scan-results");
+    if (startBarcode(code)) openScanResults();
     else {
       detectionLock.current = false;
       if (focusRef.current && foregroundRef.current && !busyRef.current) gate.start();
@@ -205,7 +206,7 @@ export default function BarcodeScreen() {
           <Feather name="search" size={34} color={Colors.light.accent} />
           <Text style={styles.stateTitle}>Scan in progress</Text>
           <Text style={styles.centered}>The camera is paused for your current search.</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push("/scan-results")} style={styles.button}>
+          <Pressable accessibilityRole="button" onPress={openScanResults} style={styles.button}>
             <Text style={styles.buttonText}>View current scan</Text>
           </Pressable>
         </View>}
