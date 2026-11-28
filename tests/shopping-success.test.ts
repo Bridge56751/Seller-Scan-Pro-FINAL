@@ -80,7 +80,11 @@ test("authenticated photo identification uses private storage and cleans up succ
       if (result.rows[0].count === 0) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    assert.equal((await originalFetch(imagePath)).ok, false);
+    // The stored photo itself must be gone. Supabase's CDN can occasionally keep answering an
+    // already-signed link for a short while; that link still expires within 2 minutes.
+    const left = (await db.query("SELECT count(*)::int AS count FROM storage.objects WHERE bucket_id='temporary-scan-photos' AND name=$1",
+      [new URL(imagePath).pathname.split("/").at(-1)])).rows[0].count;
+    assert.equal(left, 0, "the temporary photo must be deleted after identification");
     // A visual suggestion can search immediately without pretending the user confirmed a variant.
     const suggested = await post("search", { query: matches.matches[0].title, country: "US" }, matches.scanPermit);
     assert.equal(suggested.status, 200);
