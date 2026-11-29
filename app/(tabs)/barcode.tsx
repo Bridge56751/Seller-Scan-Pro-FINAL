@@ -7,6 +7,7 @@ import { router, useFocusEffect } from "expo-router";
 import { openScanResults } from "@/lib/use-camera-action";
 import Colors from "@/constants/colors";
 import { useScanSession } from "@/lib/scan-session";
+import { useOutOfFreeScans } from "@/lib/auth-context";
 import { normalizeBarcode } from "@/shared/barcode";
 import { createCameraActivationGate, createCameraStartupDeadline } from "@/shared/camera-activation";
 import ScanBrandHeader from "@/components/ScanBrandHeader";
@@ -16,6 +17,7 @@ const scannerSettings = { barcodeTypes: [...supportedTypes] };
 
 export default function BarcodeScreen() {
   const { busy, startBarcode } = useScanSession();
+  const outOfFreeScans = useOutOfFreeScans();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(AppState.currentState === "active");
@@ -112,7 +114,7 @@ export default function BarcodeScreen() {
     if (!permission.granted && permission.canAskAgain) void askPermission();
   }, [isWeb, focused, active, busy, permission, askPermission]);
 
-  const wantsCamera = !isWeb && focused && active && !!permission?.granted && !busy && !cameraError;
+  const wantsCamera = !isWeb && focused && active && !!permission?.granted && !busy && !cameraError && !outOfFreeScans;
   useEffect(() => {
     if (wantsCamera) gate.start();
     else gate.stop();
@@ -226,7 +228,14 @@ export default function BarcodeScreen() {
             <Text style={styles.buttonText}>View current scan</Text>
           </Pressable>
         </View>}
-        {isWeb ? null : !permission ? <View accessibilityRole="progressbar" accessibilityLabel="Checking camera permission" style={styles.state}>
+        {!isWeb && !busy && outOfFreeScans ? <View style={styles.state}>
+          <Feather name="star" size={34} color={Colors.light.accent} />
+          <Text style={styles.stateTitle}>You've used your 5 free scans</Text>
+          <Text style={styles.centered}>Get Seller Scan Pro to keep scanning barcodes and photos.</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push("/paywall")} style={styles.button}>
+            <Text style={styles.buttonText}>See Seller Scan Pro</Text>
+          </Pressable>
+        </View> : isWeb ? null : !permission ? <View accessibilityRole="progressbar" accessibilityLabel="Checking camera permission" style={styles.state}>
           <View style={styles.skeleton} />
           <Text style={styles.centered}>Checking camera access…</Text>
           <Pressable accessibilityRole="button" onPress={askPermission} style={styles.secondaryButton}><Text style={styles.link}>Retry Camera Access</Text></Pressable>

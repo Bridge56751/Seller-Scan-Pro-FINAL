@@ -14,6 +14,8 @@ import { isAllowedScanListing } from "@/shared/marketplace-policy";
 import { isComparablePrice, sortOffersByPrice, type PriceSort } from "@/shared/offer-sorting";
 
 type Condition = "any" | "new" | "used";
+// Show the "last free scan" paywall once per scan, even if results are reopened.
+let upsellShownFor: unknown = null;
 
 export default function ScanResultsScreen() {
   const { session, busy, capture, refine, retry, cancel } = useScanSession();
@@ -49,6 +51,13 @@ export default function ScanResultsScreen() {
       router.push("/paywall");
     }
   }, [session.errorCode]);
+  // After the last free scan, let the shopper see their results for a few seconds first.
+  useEffect(() => {
+    if (!session.freeScansUsedUp || upsellShownFor === session.result) return;
+    const result = session.result;
+    const timer = setTimeout(() => { upsellShownFor = result; router.push("/paywall"); }, 3000);
+    return () => clearTimeout(timer);
+  }, [session.freeScansUsedUp, session.result]);
 
   async function scanAgain() {
     if (busy || isWeb) return;

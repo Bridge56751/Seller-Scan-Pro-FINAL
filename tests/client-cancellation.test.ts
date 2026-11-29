@@ -50,6 +50,7 @@ function sessionHarness() {
     "react-native": { Platform: { OS: "ios" } },
     "./native-camera": { captureProductPhoto: async () => ({ status: "captured", uri: "file:///photo.jpg" }) },
     "./barcode-review": { recordSuccessfulScan: async () => {} },
+    "./auth-context": { useAuth: () => ({ refreshDevice: async () => null }) },
     "./scan-recovery": { rememberBarcodePermit: async () => {}, clearBarcodePermit: async () => {}, recoverBarcodePermit: async () => {} },
     "@/shared/barcode-review": { isReviewEligibleScan: () => false },
     "./shopping-client": {

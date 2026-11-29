@@ -14,7 +14,8 @@ interface AuthContextValue {
   isLoading:boolean; isReady:boolean; isPaid:boolean; hasTestScanAccess:boolean;
   scanCount:number; freeScansLeft:number; freePhotoScansLeft:number; freeBarcodeScansLeft:number;
   rcReady:boolean; verificationError:string|null;
-  refreshDevice:()=>Promise<void>;
+  /** Resolves with the latest verified status, or null if it could not be checked. */
+  refreshDevice:()=>Promise<DeviceStatus|null>;
   purchasePending:boolean;
   verifyPurchase:()=>Promise<{success:boolean;error?:string}>;
   purchaseSubscription:(expectedProductId?:string)=>Promise<{success:boolean;error?:string}>;
@@ -30,8 +31,8 @@ export function AuthProvider({children}:{children:ReactNode}) {
   const [purchasePending,setPurchasePending]=useState(false);
   const statusVersion=useRef(0);
   const confirmation=useRef<Promise<{success:boolean;error?:string}>|null>(null);
-  const refreshDevice=useCallback(async()=>{
-    if (confirmation.current) return;
+  const refreshDevice=useCallback(async():Promise<DeviceStatus|null>=>{
+    if (confirmation.current) return null;
     const version=++statusVersion.current;
     try {
       const identity=await registerDevice();
@@ -43,18 +44,20 @@ export function AuthProvider({children}:{children:ReactNode}) {
       void configureRevenueCat().then(setRcReady).catch(() => setRcReady(false));
       const data=await getVerifiedStatus(pendingPurchase === identity.customerId);
       const deviceId=await getDeviceId();
-      if (version!==statusVersion.current) return;
+      if (version!==statusVersion.current) return null;
       setDevice({...data,deviceId});
       if (hasVerifiedScanAccess(data)) {
         await AsyncStorage.removeItem(PENDING_PURCHASE_KEY);
         setPurchasePending(false);
       }
       setVerificationError(null);
+      return data;
     } catch(error) {
-      if (version!==statusVersion.current) return;
+      if (version!==statusVersion.current) return null;
       // Unknown/unverified is not paid. Do not retain a stale paid flag on failure.
       setDevice(null);
       setVerificationError(error instanceof Error ? error.message : "Could not verify this device.");
+      return null;
     } finally {if(version===statusVersion.current)setIsLoading(false);}
   },[]);
   useEffect(()=>{
@@ -121,6 +124,11 @@ export function AuthProvider({children}:{children:ReactNode}) {
     scanCount:device?.scanCount??0,freeScansLeft:device?.freeScansLeft??0,
     freePhotoScansLeft:device?.freePhotoScansLeft??0,freeBarcodeScansLeft:device?.freeBarcodeScansLeft??0,
     rcReady,verificationError,refreshDevice,purchasePending,verifyPurchase,purchaseSubscription,restorePurchases}}>{children}</AuthContext.Provider>;
+}
+/** Signed-in status is known, no subscription or tester access, and all free scans are used. */
+export function useOutOfFreeScans(){
+  const {isReady,isPaid,hasTestScanAccess,freeScansLeft,purchasePending}=useAuth();
+  return isReady && !isPaid && !hasTestScanAccess && !purchasePending && freeScansLeft===0;
 }
 export function useAuth(){
   const context=useContext(AuthContext);

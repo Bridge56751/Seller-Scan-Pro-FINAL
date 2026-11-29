@@ -13,6 +13,7 @@ import { isReviewEligibleScan } from "@/shared/barcode-review";
 import { rememberBarcodePermit, clearBarcodePermit, recoverBarcodePermit } from "./scan-recovery";
 import { ensurePhotoConsent } from "./photo-consent";
 import { scheduleScanDeadline, SCAN_TIMEOUT_MESSAGE } from "@/shared/scan-deadline";
+import { useAuth } from "./auth-context";
 
 export type ScanSession = {
   source?: "photo" | "barcode";
@@ -28,6 +29,8 @@ export type ScanSession = {
   needsSettings: boolean;
   historyWarning?: string | null;
   slowConnection?: boolean;
+  /** This scan used the last free scan; results show the paywall shortly after loading. */
+  freeScansUsedUp?: boolean;
 };
 const empty: ScanSession = { source: "photo", barcode: null, productImageUrl: null, photoUri: null, stage: "idle", matches: [], query: "", result: null, error: null, needsSettings: false };
 const Context = createContext<{
@@ -44,6 +47,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<ScanSession>(empty);
   const [saving, setSaving] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const { refreshDevice } = useAuth();
   const state = useRef(session);
   state.current = session;
   const lock = useRef(false);
@@ -194,8 +198,16 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
       operation.current = null;
       if (successfulScan && info && !info.restored) {
         void recordSuccessfulScan(info.id);
+        void checkFreeScans(info.id);
       }
     }
+  }
+  // The server counts a free scan just after the results arrive, so check slightly later.
+  async function checkFreeScans(scanId: string) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    const status = await refreshDevice().catch(() => null);
+    if (!status || status.isPaid || status.hasTestScanAccess || status.freeScansLeft !== 0) return;
+    if (historyRef.current?.id === scanId && state.current.stage === "ready") patch({ freeScansUsedUp: true });
   }
   async function processBarcode(barcode: string, op: AbortController) {
     lastStage.current = "barcode";

@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { Alert, Linking, Platform } from "react-native";
 import { router } from "expo-router";
 import { useScanSession } from "./scan-session";
+import { useOutOfFreeScans } from "./auth-context";
 
 /**
  * Results always sit on top of History, so leaving a scan (Back button or swipe)
@@ -16,6 +17,7 @@ export function openScanResults() {
 export function useCameraAction() {
   const { capture, busy } = useScanSession();
   const opening = useRef(false);
+  const outOfFreeScans = useOutOfFreeScans();
   return async () => {
     if (opening.current) return;
     if (Platform.OS === "web") {
@@ -24,6 +26,11 @@ export function useCameraAction() {
     }
     if (busy) {
       openScanResults();
+      return;
+    }
+    // Don't let someone take a photo only to be told afterwards that they need Pro.
+    if (outOfFreeScans) {
+      router.push("/paywall");
       return;
     }
     opening.current = true;
