@@ -29,10 +29,10 @@ export type ScanSession = {
   needsSettings: boolean;
   historyWarning?: string | null;
   slowConnection?: boolean;
-  /** This scan used the last free scan; results show the paywall shortly after loading. */
-  freeScansUsedUp?: boolean;
+  /** Set to the scan's ID when that scan used the last free scan; results then show the paywall once. */
+  freeScansUsedUp?: string | null;
 };
-const empty: ScanSession = { source: "photo", barcode: null, productImageUrl: null, photoUri: null, stage: "idle", matches: [], query: "", result: null, error: null, needsSettings: false };
+const empty: ScanSession = { source: "photo", barcode: null, productImageUrl: null, photoUri: null, stage: "idle", matches: [], query: "", result: null, error: null, needsSettings: false, freeScansUsedUp: null };
 const Context = createContext<{
   session: ScanSession; busy: boolean; historyVersion: number;
   capture: (onFailure?: (message: string, needsSettings: boolean) => void) => Promise<boolean>;
@@ -173,7 +173,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
   }
   async function process(uri: string, op: AbortController) {
     lastStage.current = "identify";
-    patch({ stage: "identifying", photoUri: uri, matches: [], result: null, query: "", error: null, errorCode: null, needsSettings: false, slowConnection: false });
+    patch({ stage: "identifying", photoUri: uri, matches: [], result: null, query: "", error: null, errorCode: null, needsSettings: false, slowConnection: false, freeScansUsedUp: null });
     try {
       if (!await ensurePhotoConsent()) throw new Error("Photo sharing was not allowed. No photo was uploaded.");
       if (!isCurrent(op)) return;
@@ -207,7 +207,7 @@ export function ScanSessionProvider({ children }: { children: ReactNode }) {
     await new Promise(resolve => setTimeout(resolve, 1500));
     const status = await refreshDevice().catch(() => null);
     if (!status || status.isPaid || status.hasTestScanAccess || status.freeScansLeft !== 0) return;
-    if (historyRef.current?.id === scanId && state.current.stage === "ready") patch({ freeScansUsedUp: true });
+    if (historyRef.current?.id === scanId && state.current.stage === "ready") patch({ freeScansUsedUp: scanId });
   }
   async function processBarcode(barcode: string, op: AbortController) {
     lastStage.current = "barcode";

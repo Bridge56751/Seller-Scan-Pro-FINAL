@@ -20,3 +20,7 @@ Scan results always sit on top of History, whichever tab started the scan.
 **Why:** The user said leaving a scan dropped people on the Barcode tab, which confused them about which scanner they'd used and how to get back.
 
 **How to apply:** Open results through the shared helper that switches to History before pushing results, so both the Back button and the iOS swipe-back land on History. "Scan Again" after a barcode scan still deliberately goes to the Barcode tab.
+
+To return from a root-stack screen to a tab, use `router.dismissTo("/tab")`. Never use `replace`.
+
+**Why:** In expo-router 58, `replace` from the results screen added a second tabs navigator, which also started a second camera. After two or three "Scan Again" taps, the camera failed. `dismissTo` closes the stack back to the existing tabs and then switches to the tab.

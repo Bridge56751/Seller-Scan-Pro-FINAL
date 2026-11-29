@@ -15,7 +15,7 @@ import { isComparablePrice, sortOffersByPrice, type PriceSort } from "@/shared/o
 
 type Condition = "any" | "new" | "used";
 // Show the "last free scan" paywall once per scan, even if results are reopened.
-let upsellShownFor: unknown = null;
+let upsellShownFor: string | null = null;
 
 export default function ScanResultsScreen() {
   const { session, busy, capture, refine, retry, cancel } = useScanSession();
@@ -53,11 +53,11 @@ export default function ScanResultsScreen() {
   }, [session.errorCode]);
   // After the last free scan, let the shopper see their results for a few seconds first.
   useEffect(() => {
-    if (!session.freeScansUsedUp || upsellShownFor === session.result) return;
-    const result = session.result;
-    const timer = setTimeout(() => { upsellShownFor = result; router.push("/paywall"); }, 3000);
+    const scanId = session.freeScansUsedUp;
+    if (!scanId || upsellShownFor === scanId) return;
+    const timer = setTimeout(() => { upsellShownFor = scanId; router.push("/paywall"); }, 3000);
     return () => clearTimeout(timer);
-  }, [session.freeScansUsedUp, session.result]);
+  }, [session.freeScansUsedUp]);
 
   async function scanAgain() {
     if (busy || isWeb) return;
@@ -65,8 +65,7 @@ export default function ScanResultsScreen() {
     if (isBarcode) {
       // Close results and switch the existing tabs to Barcode. Replacing would stack a
       // second copy of the tabs (and a second camera) on top of the first.
-      if (router.canGoBack()) router.back();
-      router.navigate("/barcode");
+      router.dismissTo("/barcode");
       return;
     }
     try {
