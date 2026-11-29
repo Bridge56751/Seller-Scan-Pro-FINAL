@@ -54,7 +54,10 @@ export default function ScanResultsScreen() {
     if (busy || isWeb) return;
     setLocalError(null);
     if (isBarcode) {
-      router.replace("/barcode");
+      // Close results and switch the existing tabs to Barcode. Replacing would stack a
+      // second copy of the tabs (and a second camera) on top of the first.
+      if (router.canGoBack()) router.back();
+      router.navigate("/barcode");
       return;
     }
     try {

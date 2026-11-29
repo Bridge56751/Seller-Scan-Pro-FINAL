@@ -39,6 +39,10 @@ export default function BarcodeScreen() {
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const detectionLock = useRef(false);
+  // After a scan the camera was hidden behind other screens and tabs. iOS can hand
+  // back a camera that shows a picture but no longer reports barcodes, so start a
+  // fresh one the next time this screen opens (once per scan, not every tab switch).
+  const needsFreshCamera = useRef(false);
   const requested = useRef(false);
   const permissionLock = useRef(false);
   const permissionRefresh = useRef(getPermission);
@@ -48,6 +52,13 @@ export default function BarcodeScreen() {
   useFocusEffect(useCallback(() => {
     focusRef.current = true;
     detectionLock.current = false;
+    if (needsFreshCamera.current) {
+      needsFreshCamera.current = false;
+      startupRetries.current = 0;
+      cameraVersion.current++;
+      setCameraKey(cameraVersion.current);
+      setReady(false);
+    }
     setFocused(true);
     // Blur/focus can be batched back to the same boolean value. Always re-arm
     // activation on a new focus event, even when that boolean did not change.
@@ -131,6 +142,9 @@ export default function BarcodeScreen() {
   }, [wantsCamera, ready, cameraKey, resumeVersion, gate]);
   // iOS supports pausing the native session without repeatedly destroying its
   // capture graph on every tab change. Other platforms keep conditional mounting.
+  useEffect(() => {
+    if (cameraActive && focusRef.current) detectionLock.current = false;
+  }, [cameraActive]);
   const cameraMounted = !isWeb && !!permission?.granted && !cameraError &&
     (Platform.OS === "ios" || (wantsCamera && cameraActive));
   const canDetect = () => gate.isActive() && focusRef.current && foregroundRef.current && !busyRef.current;
@@ -160,8 +174,10 @@ export default function BarcodeScreen() {
     deadlineRef.current?.stop();
     gate.stop();
     setMessage(null);
-    if (startBarcode(code)) openScanResults();
-    else {
+    if (startBarcode(code)) {
+      needsFreshCamera.current = true;
+      openScanResults();
+    } else {
       detectionLock.current = false;
       if (focusRef.current && foregroundRef.current && !busyRef.current) gate.start();
       setMessage("A new lookup could not start. Wait for the current scan to finish, then try again.");
