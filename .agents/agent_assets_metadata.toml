@@ -56,3 +56,17 @@ mtime_ms = 1794778932364
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:f50d4f3c-c5e5-4cfd-ae2d-34532804679e/4f627073-02b8-4879-8752-04ae1f9fcb10/d5ae0a37-04b6-44c3-8530-223f86fc7a93"
 storage_version_token = "1794778938229191"
 content_type = "image/png"
+
+[[outputs]]
+id = "P7iclLHe-r3CQk_PtSnwt"
+uri = "file://docs/privacy-policy-requirements.md"
+type = "text"
+title = "Seller Scan privacy policy requirements"
+description = "Everything the website privacy policy needs to cover, based on what the app actually does."
+logical_id = "5c6c9390-7bab-4a37-b1ec-0412086fd9cc"
+content_hash = "sha256:52042fdcbf2f27e40f6fcad727ee078d5cb10aac6b2976ef90532a772e1e882a"
+size = 7981
+mtime_ms = 1795925439052
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:f50d4f3c-c5e5-4cfd-ae2d-34532804679e/5c6c9390-7bab-4a37-b1ec-0412086fd9cc/a9f29fa4-5a57-45b7-ba36-19bed39159de"
+storage_version_token = "1795925442482276"
+content_type = "text/markdown"
