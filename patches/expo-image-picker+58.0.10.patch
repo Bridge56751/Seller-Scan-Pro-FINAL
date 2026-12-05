@@ -1,0 +1,14 @@
+diff --git a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/contracts/CameraContract.kt b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/contracts/CameraContract.kt
+--- a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/contracts/CameraContract.kt
++++ b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/contracts/CameraContract.kt
+@@ -43,8 +43,8 @@ internal class CameraContract(
+           putExtra("android.intent.extras.CAMERA_FACING", 1)
+           putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+         } else {
+-          putExtra("android.intent.extras.LENS_FACING_BACK", 1)
+-          putExtra("android.intent.extras.CAMERA_FACING", 0)
++          // Avoid CAMERA_FACING=0: modern Android camera apps interpret 0 as
++          // CameraCharacteristics.LENS_FACING_FRONT and open the selfie camera.
+           putExtra("android.intent.extra.USE_FRONT_CAMERA", false)
+         }
+       }
