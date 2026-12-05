@@ -13,7 +13,7 @@ const track = createScanReviewTracker({
 });
 
 export async function recordSuccessfulScan(scanId: string) {
-  if (Platform.OS !== "ios") return;
+  if (Platform.OS !== "ios" && Platform.OS !== "android") return;
   try { await track(scanId); }
   catch (error) {
     // A review/storage failure must never turn a successful scan into an error.
