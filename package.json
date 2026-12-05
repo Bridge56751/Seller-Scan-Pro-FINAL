@@ -2,6 +2,7 @@
   "name": "expo-app",
   "main": "expo-router/entry",
   "version": "1.0.0",
+  "packageManager": "pnpm@10.26.1",
   "scripts": {
     "eas-build-pre-install": "node scripts/prepare-external-install.cjs",
     "postinstall": "patch-package",
@@ -90,7 +91,20 @@
   },
   "overrides": {
     "tar": "7.5.22",
-    "shell-quote": "1.12.0"
+    "shell-quote": "1.12.0",
+    "cross-spawn": "7.1.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "tar": "7.5.22",
+      "shell-quote": "1.12.0",
+      "cross-spawn": "7.1.2"
+    },
+    "onlyBuiltDependencies": [
+      "sharp",
+      "esbuild",
+      "@replit/connectors-sdk"
+    ]
   },
   "private": true
 }

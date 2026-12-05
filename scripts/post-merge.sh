@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-npm ci --no-audit
+pnpm install --frozen-lockfile
 # Development schema only. Production schema changes belong to the platform publish flow.
-npm run db:push -- --force
+pnpm run db:push -- --force
