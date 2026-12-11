@@ -105,9 +105,14 @@ export function AuthProvider({children}:{children:ReactNode}) {
     await AsyncStorage.setItem(PENDING_PURCHASE_KEY,identity.customerId);
     const purchased=await rcPurchaseSubscription(expectedProductId);
     if(!purchased.success) {
-      if (!purchased.pending) await AsyncStorage.removeItem(PENDING_PURCHASE_KEY);
-      else setPurchasePending(true);
-      return purchased;
+      if (!purchased.pending) {
+        await AsyncStorage.removeItem(PENDING_PURCHASE_KEY);
+        return purchased;
+      }
+      setPurchasePending(true);
+      // Apple may already have charged (e.g. a delayed sandbox receipt); unlock if the server confirms it.
+      const verified=await verifyPurchase();
+      return verified.success ? verified : purchased;
     }
     setPurchasePending(true);
     return verifyPurchase();

@@ -6,7 +6,7 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/lib/auth-context";
-import { loadProPaywallPlan, purchaseBillingTest, restoreBillingTest } from "@/lib/revenuecat";
+import { loadProPaywallPlan, purchaseBillingTest, restoreBillingTest, syncStorePurchases } from "@/lib/revenuecat";
 import type { ProPaywallPlan } from "@/shared/paywall-plan";
 import { paywallRetryDelay, loadPaywallWithTimeout } from "@/shared/paywall-retry";
 
@@ -104,6 +104,8 @@ export default function PaywallScreen() {
     setNotice(null);
     try {
       if (action === "verify" && !testMode) {
+        // Pull in a purchase Apple finished after the original receipt error.
+        await syncStorePurchases();
         const result=await verifyPurchase();
         if (!mounted.current) return;
         setVerifiedSuccess(result.success);

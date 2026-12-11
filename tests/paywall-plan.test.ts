@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { selectProMonthlyPackage } from "../shared/paywall-plan";
-import { isPurchaseCancelled } from "../shared/billing-errors";
+import { isPurchaseCancelled, isReceiptSyncError } from "../shared/billing-errors";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
@@ -23,6 +23,8 @@ function clientHarness(testMode=false) {
   let buys=0;
   let restored=0;
   let cancelled=false;
+  let failure:any=null;
+  let syncs=0;
   let offerings:any=offering(testMode);
   const RC={
     configure:async()=>{},getAppUserID:async()=>"live-id",logIn:async()=>{},
@@ -31,9 +33,11 @@ function clientHarness(testMode=false) {
       buys++;
       await new Promise(r=>setTimeout(r,5));
       if(cancelled) throw {code:"1"};
+      if(failure) throw failure;
       return {customerInfo:{entitlements:{active:{}}}};
     },
     restorePurchases:async()=>{restored++;return {entitlements:{active:{}}};},
+    syncPurchases:async()=>{syncs++;},
   };
   const modules:Record<string,unknown>={
     "react-native":{Platform:{OS:testMode?"web":"ios"}},
@@ -41,7 +45,7 @@ function clientHarness(testMode=false) {
     "expo/fetch":{fetch:async()=>Response.json({apiKey:testMode?"test_fixture":"appl_fixture",mode:testMode?"test":"native"})},
     "expo-constants":{__esModule:true,default:{executionEnvironment:testMode?"store":"standalone"},ExecutionEnvironment:{StoreClient:"store"}},
     "./device-client":{registerDevice:async()=>({customerId:"live-id",testCustomerId:"test-id"}),getVerifiedTestStatus:async()=>({hasTestAccess:false})},
-    "@/shared/billing-errors":{isPurchaseCancelled},
+    "@/shared/billing-errors":{isPurchaseCancelled,isReceiptSyncError},
     "@/shared/paywall-plan":{selectProMonthlyPackage},
     "react-native-purchases":{__esModule:true,default:RC},
   };
@@ -51,7 +55,7 @@ function clientHarness(testMode=false) {
   }).outputText;
   runInNewContext(code,{exports,require:(id:string)=>{if(!(id in modules))throw Error(id);return modules[id];},
     __DEV__:testMode,URL,AbortSignal,console});
-  return {client:exports,buys:()=>buys,restores:()=>restored,
+  return {client:exports,buys:()=>buys,restores:()=>restored,syncs:()=>syncs,fail:(value:any)=>{failure=value;},
     cancel:()=>{cancelled=true;},setOfferings:(value:any)=>{offerings=value;}};
 }
 
@@ -83,4 +87,14 @@ test("Preview plan stays in Test Store and cannot invoke native purchase",async(
   assert.equal((await h.client.loadProPaywallPlan()).mode,"test");
   assert.equal((await h.client.purchaseSubscription("monthly")).success,false);
   assert.equal(h.buys(),0);
+});
+test("Apple receipt errors sync once and stay pending instead of buying again",async()=>{
+  const h=clientHarness();
+  h.fail({code:"8",message:"The receipt is not valid."});
+  const result=await h.client.purchaseSubscription("200");
+  assert.equal(result.success,false);
+  assert.equal(result.pending,true);
+  assert.match(result.error,/do not need to buy again/);
+  assert.equal(h.syncs(),1);
+  assert.equal(h.buys(),1);
 });

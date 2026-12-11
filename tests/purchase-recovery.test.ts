@@ -68,3 +68,11 @@ test("canceled purchases allow retry; deferred Apple transactions remain protect
   await h.mount()().purchaseSubscription();
   assert.equal(h.purchases,2);
 });
+test("a receipt error unlocks immediately when the server already sees the subscription",async()=>{
+  const h=setup(), view=h.mount();
+  h.setResult({success:false,pending:true,error:"Apple is still confirming this purchase."});
+  h.setVerified(true);
+  assert.equal((await view().purchaseSubscription()).success,true);
+  assert.equal(h.storage.size,0);
+  assert.equal(h.purchases,1);
+});

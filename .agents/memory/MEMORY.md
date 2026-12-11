@@ -12,4 +12,5 @@
 - [Deletion and trials](deletion-and-trials.md) — deletion must not reset free scans; disclose minimal retained anti-abuse data and separate Apple cancellation.
 - [RevenueCat deletion permissions](revenuecat-deletion-permissions.md) — the managed connection may read customers without permission to delete them.
 - [Camera and sharing consent](camera-sharing-consent.md) — native camera prompt first; separate processing consent after capture, before upload.
+- [App Review receipt errors](app-review-receipt-errors.md) — reviewer receipt errors are usually App Store Connect/sandbox issues; app must sync and verify, never rebuy.
 - [App Review hygiene](app-review-hygiene.md) — no mentions of paused features, photo consent must be withdrawable, app locked to light mode.

@@ -3,7 +3,7 @@ import { getApiUrl } from "./query-client";
 import { fetch } from "expo/fetch";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { registerDevice, getVerifiedTestStatus } from "./device-client";
-import { isPurchaseCancelled } from "@/shared/billing-errors";
+import { isPurchaseCancelled, isReceiptSyncError } from "@/shared/billing-errors";
 import { selectProMonthlyPackage, type ProPaywallPlan } from "@/shared/paywall-plan";
 
 let Purchases: any = null;
@@ -129,8 +129,21 @@ export async function purchaseSubscription(expectedProductId?: string): Promise<
       return { success: false, error: "cancelled" };
     }
     if (String(e?.code) === "20") return {success:false,pending:true,error:"Apple is still processing this purchase. Check access or restore purchases; do not purchase again."};
+    if (isReceiptSyncError(e)) {
+      // Apple may have charged before its receipt was ready. Re-send Apple's
+      // records once (not a new purchase); the caller then verifies on our server.
+      await syncStorePurchases();
+      return {success:false,pending:true,error:"Apple is still confirming this purchase. Tap Check access in a moment, or Restore purchases. You do not need to buy again."};
+    }
     return { success: false, error: e.message || "Purchase failed" };
   } finally { nativePurchaseInFlight = false; }
+}
+
+/** Sends Apple's current purchase records to RevenueCat without opening a purchase sheet. */
+export async function syncStorePurchases(): Promise<void> {
+  if (Platform.OS !== "ios" || isTestStore || !await configureRevenueCat() || isTestStore) return;
+  try { await (await loadPurchasesModule())?.syncPurchases(); }
+  catch (error) { console.warn("Could not sync App Store purchases", error); }
 }
 
 export async function restorePurchases(): Promise<{ success: boolean; isPro: boolean; error?: string }> {
