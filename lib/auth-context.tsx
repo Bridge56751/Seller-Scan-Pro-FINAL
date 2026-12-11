@@ -18,7 +18,7 @@ interface AuthContextValue {
   refreshDevice:()=>Promise<DeviceStatus|null>;
   purchasePending:boolean;
   verifyPurchase:()=>Promise<{success:boolean;error?:string}>;
-  purchaseSubscription:(expectedProductId?:string)=>Promise<{success:boolean;error?:string}>;
+  purchaseSubscription:(productId:string)=>Promise<{success:boolean;error?:string}>;
   restorePurchases:()=>Promise<{success:boolean;isPro:boolean;error?:string}>;
 }
 const AuthContext=createContext<AuthContextValue|null>(null);
@@ -98,12 +98,12 @@ export function AuthProvider({children}:{children:ReactNode}) {
     confirmation.current=task;
     return task;
   },[]);
-  const purchaseSubscription=useCallback(async(expectedProductId?:string)=>{
+  const purchaseSubscription=useCallback(async(productId:string)=>{
     const identity=await registerDevice();
     if(purchasePending || await AsyncStorage.getItem(PENDING_PURCHASE_KEY) === identity.customerId)return verifyPurchase();
     // Persist before opening Apple's sheet so termination cannot lose the transaction.
     await AsyncStorage.setItem(PENDING_PURCHASE_KEY,identity.customerId);
-    const purchased=await rcPurchaseSubscription(expectedProductId);
+    const purchased=await rcPurchaseSubscription(productId);
     if(!purchased.success) {
       if (!purchased.pending) {
         await AsyncStorage.removeItem(PENDING_PURCHASE_KEY);

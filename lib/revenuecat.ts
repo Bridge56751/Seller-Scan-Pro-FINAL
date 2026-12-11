@@ -4,7 +4,7 @@ import { fetch } from "expo/fetch";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { registerDevice, getVerifiedTestStatus } from "./device-client";
 import { isPurchaseCancelled, isReceiptSyncError } from "@/shared/billing-errors";
-import { selectProMonthlyPackage, type ProPaywallPlan } from "@/shared/paywall-plan";
+import { buildPaywallPlan, packageForProduct, type ProPaywallPlan } from "@/shared/paywall-plan";
 
 let Purchases: any = null;
 let isConfigured = false;
@@ -98,13 +98,11 @@ function hasProAccess(customerInfo: any): boolean {
 export async function loadProPaywallPlan(): Promise<ProPaywallPlan> {
   if (!await configureRevenueCat()) throw new Error(configurationError);
   if (Platform.OS !== "ios" && !isTestStore) throw new Error("Subscriptions are available in the iPhone app.");
-  const monthly = selectProMonthlyPackage(await Purchases.getOfferings(), isTestStore);
-  return { productId: monthly.product.identifier, price: monthly.product.priceString,
-    period: "month", mode: isTestStore ? "test" : "native" };
+  return buildPaywallPlan(await Purchases.getOfferings(), isTestStore);
 }
 
 let nativePurchaseInFlight = false;
-export async function purchaseSubscription(expectedProductId?: string): Promise<{ success: boolean; error?: string; pending?: boolean }> {
+export async function purchaseSubscription(productId: string): Promise<{ success: boolean; error?: string; pending?: boolean }> {
   if (nativePurchaseInFlight) return { success: false, error: "A purchase is already in progress." };
   nativePurchaseInFlight = true;
   try {
@@ -116,12 +114,9 @@ export async function purchaseSubscription(expectedProductId?: string): Promise<
     return { success: false, error: "RevenueCat not configured" };
   }
 
-    const offerings = await RC.getOfferings();
-    const monthly = selectProMonthlyPackage(offerings, false);
-    if (expectedProductId && monthly.product.identifier !== expectedProductId) {
-      return { success: false, error: "The plan has changed. Reload pricing before subscribing." };
-    }
-    await RC.purchasePackage(monthly);
+    const selected = packageForProduct(await RC.getOfferings(), false, productId);
+    if (!selected) return { success: false, error: "The plan has changed. Reload pricing before subscribing." };
+    await RC.purchasePackage(selected);
     // Completion is not proof of entitlement: AuthProvider verifies on our server.
     return { success: true };
   } catch (e: any) {
@@ -188,13 +183,10 @@ async function testStore() {
   return Purchases;
 }
 
-async function testPackage(RC: any) {
-  const offerings = await RC.getOfferings();
-  const monthly = offerings.current?.monthly;
-  if (!monthly || offerings.current.identifier !== "200" || monthly.product.identifier !== "monthly") {
-    throw new Error("Seller Scan’s Test Store monthly package was not found. Check the Test Store key and offering.");
-  }
-  return monthly;
+async function testPackage(RC: any, productId = "monthly") {
+  const selected = packageForProduct(await RC.getOfferings(), true, productId);
+  if (!selected) throw new Error("Seller Scan’s Test Store plan was not found. Check the Test Store key and offering.");
+  return selected;
 }
 
 async function testState(monthly: any): Promise<BillingTestState> {
@@ -218,12 +210,12 @@ export async function loadBillingTest(): Promise<BillingTestState> {
 }
 
 let testPurchaseInFlight = false;
-export async function purchaseBillingTest(): Promise<{ cancelled: boolean; state: BillingTestState }> {
+export async function purchaseBillingTest(productId = "monthly"): Promise<{ cancelled: boolean; state: BillingTestState }> {
   if (testPurchaseInFlight) throw new Error("A test purchase is already in progress.");
   testPurchaseInFlight = true;
   try {
     const RC = await testStore();
-    const monthly = await testPackage(RC);
+    const monthly = await testPackage(RC, productId);
     try {
       await RC.purchasePackage(monthly);
       return { cancelled: false, state: await testState(monthly) };

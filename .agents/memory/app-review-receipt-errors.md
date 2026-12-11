@@ -2,8 +2,8 @@
 name: App Review receipt errors
 description: Why Apple's reviewer saw "purchased product was missing in the receipt" and how the app must respond.
 ---
-Apple's App Review rejected the app after its sandbox purchase failed with RevenueCat's "The receipt is not valid. The purchased product was missing in the receipt" error (RevenueCat codes 8/9). RevenueCat setup was verified as correct (bundle ID, In-App Purchase key, product, entitlement and current offering all matched).
+Real root cause of the Dec 2026 rejection: the user changed prices by creating new App Store products (monthly "222", yearly "333") and made the old "200" inactive, but the RevenueCat offering and the app still pointed at "200". The yearly plan was submitted to Apple but never shown in the app.
 
-**Why:** RevenueCat documents this as mostly an Apple sandbox / App Store Connect issue (subscription not submitted with the app version, agreements, or sandbox glitches), not an integration bug. The app previously showed the raw StoreKit text and never re-synced, so a charged reviewer stayed locked out.
+**Why:** App Store product IDs change whenever the user re-prices, and Apple reviews every submitted subscription, so it must be purchasable in the app.
 
-**How to apply:** On receipt errors, sync purchases once (never buy again), keep the purchase pending, verify on the server, and show plain wording. For rejections, check App Store Connect first: subscription attached to the version, Paid Apps Agreement active, then resubmit with reviewer notes.
+**How to apply:** The paywall picks plans by package type (monthly/annual) from RevenueCat's current offering, never by hardcoded product IDs. When the user mentions new products or prices, update the RevenueCat offering packages (detach old product before attaching the new one from the same app) and confirm every submitted subscription appears on the paywall. On receipt errors (codes 8/9), sync purchases once, keep the purchase pending, verify on the server — never buy again.

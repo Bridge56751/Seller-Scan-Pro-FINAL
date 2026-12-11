@@ -7,7 +7,7 @@ import { router, useFocusEffect } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/lib/auth-context";
 import { loadProPaywallPlan, purchaseBillingTest, restoreBillingTest, syncStorePurchases } from "@/lib/revenuecat";
-import type { ProPaywallPlan } from "@/shared/paywall-plan";
+import type { PlanOption, ProPaywallPlan } from "@/shared/paywall-plan";
 import { paywallRetryDelay, loadPaywallWithTimeout } from "@/shared/paywall-retry";
 
 const C = Colors.light;
@@ -25,6 +25,7 @@ const benefits = [
 export default function PaywallScreen() {
   const { isPaid, hasTestScanAccess, purchasePending, verifyPurchase, purchaseSubscription, restorePurchases, refreshDevice } = useAuth();
   const [plan, setPlan] = useState<ProPaywallPlan | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pricingError, setPricingError] = useState<string | null>(null);
   const [loadFailures, setLoadFailures] = useState(0);
@@ -42,6 +43,7 @@ export default function PaywallScreen() {
   const mounted = useRef(true);
   const preview = __DEV__ && (Platform.OS === "web" || Constants.executionEnvironment === ExecutionEnvironment.StoreClient);
   const testMode = plan?.mode === "test" || preview;
+  const selected: PlanOption | null = plan?.options.find(option => option.productId === selectedId) ?? null;
   const alreadyPro = !testMode && (isPaid || hasTestScanAccess);
 
   const loadPlan = useCallback(async () => {
@@ -54,6 +56,8 @@ export default function PaywallScreen() {
       const nextPlan = await loadPaywallWithTimeout(loadProPaywallPlan);
       if (mounted.current) {
         setPlan(nextPlan);
+        // Yearly is listed first when available, so it is the default choice.
+        setSelectedId(current => nextPlan.options.some(option => option.productId === current) ? current : nextPlan.options[0]?.productId ?? null);
         setLoadFailures(0);
       }
     } catch (error) {
@@ -98,7 +102,7 @@ export default function PaywallScreen() {
   }
 
   async function act(action: Action) {
-    if (locked.current || (action === "purchase" && (!plan || alreadyPro))) return;
+    if (locked.current || (action === "purchase" && (!selected || alreadyPro))) return;
     locked.current = true;
     setBusy(action);
     setNotice(null);
@@ -114,7 +118,7 @@ export default function PaywallScreen() {
           : {kind:"error",text:result.error || "Access is not verified yet.",retry:"verify"});
       } else if (testMode) {
         if (action === "purchase") {
-          const result = await purchaseBillingTest();
+          const result = await purchaseBillingTest(selected?.productId);
           if (!mounted.current) return;
           if (result.cancelled) {
             setNotice({ kind: "neutral", text: "Test purchase cancelled. No charges were made." });
@@ -136,8 +140,8 @@ export default function PaywallScreen() {
           });
         }
         await refreshDevice();
-      } else if (action === "purchase" && plan) {
-        const result = await purchaseSubscription(plan.productId);
+      } else if (action === "purchase" && selected) {
+        const result = await purchaseSubscription(selected.productId);
         if (!mounted.current) return;
         if (result.success) {
           setVerifiedSuccess(true);
@@ -171,7 +175,7 @@ export default function PaywallScreen() {
     }
   }
 
-  const purchaseDisabled = loading || !!busy || !plan || alreadyPro;
+  const purchaseDisabled = loading || !!busy || !selected || alreadyPro;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -205,7 +209,7 @@ export default function PaywallScreen() {
 
           <View style={styles.planCard}>
             <View style={styles.planTop}>
-              <Text style={styles.planName}>{testMode ? "Test monthly plan" : "Monthly membership"}</Text>
+              <Text style={styles.planName}>{testMode ? "Choose a test plan" : "Choose your plan"}</Text>
               <View style={styles.planBadge}><Text style={styles.planBadgeText}>{testMode ? "TEST" : "PRO"}</Text></View>
             </View>
             {alreadyPro ? (
@@ -219,9 +223,31 @@ export default function PaywallScreen() {
                 <Text style={styles.renewal}>Getting the current store price…</Text>
               </View>
             ) : plan ? (
-              <View style={styles.priceBlock}>
-                <Text style={styles.price}>{plan.price}<Text style={styles.period}> / month</Text></Text>
-                <Text style={styles.renewal}>{testMode ? "Simulated monthly subscription · no real charges" : "Billed monthly. Auto-renews until cancelled."}</Text>
+              <View accessibilityRole="radiogroup" style={styles.options}>
+                {plan.options.map(option => {
+                  const active = option.productId === selectedId;
+                  const yearly = option.period === "year";
+                  return (
+                    <Pressable key={option.productId} accessibilityRole="radio" accessibilityState={{ checked: active, disabled: !!busy }}
+                      accessibilityLabel={`${yearly ? "Yearly" : "Monthly"}, ${option.price} per ${option.period}${option.savingsPercent ? `, save ${option.savingsPercent} percent` : ""}`}
+                      disabled={!!busy} onPress={() => setSelectedId(option.productId)} testID={`plan-${option.kind}`}
+                      style={({ pressed }) => [styles.option, active && styles.optionActive, pressed && styles.pressed]}>
+                      <View style={[styles.radio, active && styles.radioActive]}>{active && <View style={styles.radioDot} />}</View>
+                      <View style={styles.flex}>
+                        <View style={styles.optionTop}>
+                          <Text style={styles.optionName}>{yearly ? "Yearly" : "Monthly"}</Text>
+                          {!!option.savingsPercent && <View style={styles.saveBadge}><Text style={styles.saveText}>SAVE {option.savingsPercent}%</Text></View>}
+                        </View>
+                        <Text style={styles.optionPrice}>{option.price}<Text style={styles.period}> / {option.period}</Text></Text>
+                        <Text style={styles.renewal}>
+                          {testMode ? `Simulated ${yearly ? "yearly" : "monthly"} subscription · no real charges`
+                            : yearly ? `Billed yearly${option.pricePerMonth ? ` · just ${option.pricePerMonth}/month` : ""}. Auto-renews until cancelled.`
+                            : "Billed monthly. Auto-renews until cancelled."}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
               </View>
             ) : (
               <View style={styles.priceBlock}>
@@ -269,7 +295,7 @@ export default function PaywallScreen() {
           <Text style={styles.legalCopy}>
             {testMode
               ? "This is a simulated Test Store purchase, not an App Store subscription. Only explicitly approved testers can unlock development scans. Production requires a real subscription."
-              : "Payment is charged to your Apple Account at confirmation. Your monthly subscription automatically renews unless cancelled at least 24 hours before the current period ends. Your account is charged for renewal within 24 hours before the period ends. Manage or cancel in App Store account settings."}
+              : "Payment is charged to your Apple Account at confirmation. Your subscription (monthly or yearly) automatically renews unless cancelled at least 24 hours before the current period ends. Your account is charged for renewal within 24 hours before the period ends. Manage or cancel in App Store account settings."}
           </Text>
           <View style={styles.legalLinks}>
             <Pressable accessibilityRole="link" onPress={() => void openLink(PRIVACY_URL)} style={({ pressed }) => [styles.legalButton, pressed && styles.pressed]}>
@@ -324,6 +350,17 @@ const styles = StyleSheet.create({
   priceBlock: { paddingTop: 14, paddingBottom: 19, gap: 6 },
   price: { color: C.text, fontSize: 30, fontWeight: "700", letterSpacing: -0.8 },
   period: { color: C.textSecondary, fontSize: 15, fontWeight: "400", letterSpacing: 0 },
+  options: { paddingTop: 14, paddingBottom: 16, gap: 10 },
+  option: { flexDirection: "row", gap: 12, alignItems: "flex-start", padding: 14, borderRadius: 14, borderWidth: 1.5, borderColor: C.borderLight, backgroundColor: C.surface },
+  optionActive: { borderColor: C.accent, backgroundColor: C.accentDim },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: C.textTertiary, alignItems: "center", justifyContent: "center", marginTop: 2 },
+  radioActive: { borderColor: C.accent },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent },
+  optionTop: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  optionName: { color: C.text, fontSize: 15, fontWeight: "700" },
+  saveBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.accent },
+  saveText: { color: C.surface, fontSize: 10, fontWeight: "800", letterSpacing: 0.6 },
+  optionPrice: { color: C.text, fontSize: 24, fontWeight: "700", letterSpacing: -0.6, marginTop: 4, marginBottom: 2 },
   renewal: { color: C.textSecondary, fontSize: 12, lineHeight: 18 },
   priceSkeleton: { width: 144, height: 34, borderRadius: 7, backgroundColor: C.borderLight },
   pricingError: { color: C.danger, fontSize: 14, lineHeight: 21 },
