@@ -9,7 +9,8 @@ export type PlanOption = {
   /** Whole-percent saving of yearly versus 12 monthly payments; null when not a real saving. */
   savingsPercent: number | null;
 };
-export type ProPaywallPlan = { mode: "native" | "test"; options: PlanOption[] };
+/** `complete` is false when only Monthly loaded (e.g. Apple's yearly price timed out on a weak connection). */
+export type ProPaywallPlan = { mode: "native" | "test"; options: PlanOption[]; complete: boolean };
 
 // Store product IDs change when prices change (200 → 222/333), so plans are
 // chosen by package type from the current offering, never by hardcoded IDs.
@@ -51,7 +52,7 @@ export function buildPaywallPlan(offerings: any, test: boolean): ProPaywallPlan 
   });
   options.push({ kind: "monthly", productId: monthly.product.identifier, price: monthly.product.priceString,
     period: "month", pricePerMonth: null, savingsPercent: null });
-  return { mode: test ? "test" : "native", options };
+  return { mode: test ? "test" : "native", options, complete: !!annual };
 }
 
 /** Returns the package for the exact product the shopper chose, or null if pricing changed. */

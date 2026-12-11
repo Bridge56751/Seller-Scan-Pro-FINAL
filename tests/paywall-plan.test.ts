@@ -22,6 +22,10 @@ test("Paywall picks plans by package type, not hardcoded product IDs",()=>{
   assert.throws(()=>selectProPackages({current:{...offering().current,monthly:{...offering().current.monthly,packageType:"ANNUAL"}}},false));
   const monthlyOnly={current:{monthly:offering().current.monthly}};
   assert.equal(selectProPackages(monthlyOnly,false).annual,null);
+  // Monthly-only is shown but flagged so the screen keeps retrying for Yearly.
+  assert.equal(buildPaywallPlan(monthlyOnly,false).complete,false);
+  assert.deepEqual(buildPaywallPlan(monthlyOnly,false).options.map(o=>o.kind),["monthly"]);
+  assert.equal(buildPaywallPlan(offering(),false).complete,true);
 });
 test("Yearly is listed first with an honest, rounded-down saving",()=>{
   const plan=buildPaywallPlan(offering(),false);

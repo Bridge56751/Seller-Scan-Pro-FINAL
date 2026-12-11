@@ -26,6 +26,10 @@ export default function PaywallScreen() {
   const { isPaid, hasTestScanAccess, purchasePending, verifyPurchase, purchaseSubscription, restorePurchases, refreshDevice } = useAuth();
   const [plan, setPlan] = useState<ProPaywallPlan | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Only a shopper's own tap overrides the Yearly default when more plans arrive later.
+  const userPicked = useRef(false);
+  const refreshing = useRef(false);
+  const [refreshFailures, setRefreshFailures] = useState(0);
   const [loading, setLoading] = useState(true);
   const [pricingError, setPricingError] = useState<string | null>(null);
   const [loadFailures, setLoadFailures] = useState(0);
@@ -40,11 +44,35 @@ export default function PaywallScreen() {
   const [verifiedSuccess, setVerifiedSuccess] = useState(false);
   const [testSuccess, setTestSuccess] = useState(false);
   const locked = useRef(false);
+  const planRef = useRef<ProPaywallPlan | null>(null);
   const mounted = useRef(true);
   const preview = __DEV__ && (Platform.OS === "web" || Constants.executionEnvironment === ExecutionEnvironment.StoreClient);
   const testMode = plan?.mode === "test" || preview;
   const selected: PlanOption | null = plan?.options.find(option => option.productId === selectedId) ?? null;
   const alreadyPro = !testMode && (isPaid || hasTestScanAccess);
+  planRef.current = plan;
+
+  const applyPlan = useCallback((nextPlan: ProPaywallPlan) => {
+    setPlan(nextPlan);
+    // Yearly is listed first when available, so it is the default choice.
+    setSelectedId(current => userPicked.current && nextPlan.options.some(option => option.productId === current)
+      ? current : nextPlan.options[0]?.productId ?? null);
+  }, []);
+
+  // Quietly fetch any plan that didn't load (usually Yearly on a weak connection)
+  // while keeping the plans already shown, so the shopper can still subscribe.
+  const refreshPlan = useCallback(async () => {
+    if (refreshing.current || locked.current) return;
+    refreshing.current = true;
+    try {
+      const nextPlan = await loadPaywallWithTimeout(loadProPaywallPlan);
+      if (!mounted.current) return;
+      if (nextPlan.options.length >= (planRef.current?.options.length ?? 0)) applyPlan(nextPlan);
+      setRefreshFailures(nextPlan.complete ? 0 : value => value + 1);
+    } catch {
+      if (mounted.current) setRefreshFailures(value => value + 1);
+    } finally { refreshing.current = false; }
+  }, [applyPlan]);
 
   const loadPlan = useCallback(async () => {
     if (locked.current) return;
@@ -55,9 +83,7 @@ export default function PaywallScreen() {
     try {
       const nextPlan = await loadPaywallWithTimeout(loadProPaywallPlan);
       if (mounted.current) {
-        setPlan(nextPlan);
-        // Yearly is listed first when available, so it is the default choice.
-        setSelectedId(current => nextPlan.options.some(option => option.productId === current) ? current : nextPlan.options[0]?.productId ?? null);
+        applyPlan(nextPlan);
         setLoadFailures(0);
       }
     } catch (error) {
@@ -78,9 +104,23 @@ export default function PaywallScreen() {
   }, [loadPlan]);
 
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", state => setAppActive(state === "active"));
+    const subscription = AppState.addEventListener("change", state => {
+      const active = state === "active";
+      setAppActive(active);
+      // Coming back to the app (often after fixing the connection): retry right away.
+      if (active && mounted.current) {
+        if (!planRef.current) { setLoadFailures(0); void loadPlan(); }
+        else if (!planRef.current.complete) { setRefreshFailures(0); void refreshPlan(); }
+      }
+    });
     return () => subscription.remove();
-  }, []);
+  }, [loadPlan, refreshPlan]);
+
+  useEffect(() => {
+    if (!focused || !appActive || !plan || plan.complete || alreadyPro || busy) return;
+    const timer = setTimeout(() => { void refreshPlan(); }, paywallRetryDelay(refreshFailures + 1));
+    return () => clearTimeout(timer);
+  }, [focused, appActive, plan, alreadyPro, busy, refreshFailures, refreshPlan]);
 
   useEffect(() => {
     if (!focused || !appActive || plan || loading || busy) return;
@@ -230,7 +270,7 @@ export default function PaywallScreen() {
                   return (
                     <Pressable key={option.productId} accessibilityRole="radio" accessibilityState={{ checked: active, disabled: !!busy }}
                       accessibilityLabel={`${yearly ? "Yearly" : "Monthly"}, ${option.price} per ${option.period}${option.savingsPercent ? `, save ${option.savingsPercent} percent` : ""}`}
-                      disabled={!!busy} onPress={() => setSelectedId(option.productId)} testID={`plan-${option.kind}`}
+                      disabled={!!busy} onPress={() => { userPicked.current = true; setSelectedId(option.productId); }} testID={`plan-${option.kind}`}
                       style={({ pressed }) => [styles.option, active && styles.optionActive, pressed && styles.pressed]}>
                       <View style={[styles.radio, active && styles.radioActive]}>{active && <View style={styles.radioDot} />}</View>
                       <View style={styles.flex}>
@@ -248,6 +288,9 @@ export default function PaywallScreen() {
                     </Pressable>
                   );
                 })}
+                {!plan.complete && (
+                  <Text accessibilityLiveRegion="polite" style={styles.renewal}>Loading the yearly plan… We'll keep trying while this screen is open.</Text>
+                )}
               </View>
             ) : (
               <View style={styles.priceBlock}>
